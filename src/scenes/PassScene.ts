@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { needsAccount } from '../ui/gate';
 import { sound } from '../audio/sound';
 import {
   claim, daysLeft, freeReward, pass, PASS_PRODUCT, passTier, premiumReward, rewardIcon, rewardText, SEASON, TIERS, XP_PER_TIER, type Reward,
@@ -26,6 +27,7 @@ export class PassScene extends Phaser.Scene {
   }
 
   create() {
+    if (needsAccount()) { this.scene.start('Login', { mode: 'signup' }); return; }
     const { width: W } = this.scale;
     const p = pass();
     const tier = passTier();

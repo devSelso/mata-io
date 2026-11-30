@@ -8,6 +8,7 @@ import { HEROES, heroById } from '../game/heroes';
 import { accountLevel, getSave, selectHero } from '../game/save';
 import { SKINS, RARITY_COLOR } from '../game/skins';
 import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
+import { openGated } from '../ui/gate';
 
 interface View { name: string; avatar: string; playSeconds: number; stats: { runs: number; wins: number; kills: number; bestTime: number; bestScore: number }; skins: string[] }
 
@@ -121,12 +122,12 @@ export class ProfileScene extends Phaser.Scene {
     if (mine) {
       if (isLoggedIn()) {
         button(this, 600, 660, 200, 50, '👥 Amigos', () => this.scene.start('Friends'), { color: COLORS.blue, size: 19 });
-        button(this, 820, 660, 200, 50, '🏆 Rankings', () => this.scene.start('Ranking'), { color: 0xd4a017, size: 19 });
+        button(this, 820, 660, 200, 50, '🏆 Rankings', () => openGated(this, 'Ranking'), { color: 0xd4a017, size: 19 });
         button(this, 1030, 660, 180, 50, 'Sair', async () => { await signOut(); this.scene.start('Login'); }, { color: COLORS.gray, size: 18 });
       } else {
         button(this, 700, 660, 340, 54, AUTH_ENABLED ? '🔑 Entrar ou criar conta' : '🔑 Contas em breve', () => this.scene.start('Login'), { color: COLORS.green, size: 20 })
           .setEnabled(AUTH_ENABLED);
-        button(this, 1000, 660, 220, 54, '🏆 Rankings', () => this.scene.start('Ranking'), { color: 0xd4a017, size: 19 });
+        button(this, 1000, 660, 220, 54, '🏆 Rankings', () => openGated(this, 'Ranking'), { color: 0xd4a017, size: 19 });
       }
     } else if (this.userId) {
       const id = this.userId;

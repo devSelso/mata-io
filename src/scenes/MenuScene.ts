@@ -7,6 +7,7 @@ import { passPending } from '../game/pass';
 import { displayName } from '../game/auth';
 import { button, COLORS, cornerSoundToggles, forestBackdrop, IS_TOUCH, label, panel } from '../ui/ui';
 import { sound } from '../audio/sound';
+import { needsAccount, openGated } from '../ui/gate';
 
 export class MenuScene extends Phaser.Scene {
   private saci!: Phaser.GameObjects.Image;
@@ -51,14 +52,16 @@ export class MenuScene extends Phaser.Scene {
     };
     const row = [W / 2 - 345, W / 2 - 115, W / 2 + 115, W / 2 + 345];
     button(this, row[0], 612, 210, 54, `🌳 Árvore${pending > 0 ? ` (+${pending})` : ''}`, () => this.scene.start('Tree'), { color: 0xb07a2a, size: 19 });
-    button(this, row[1], 612, 210, 54, '📅 Diário', () => this.scene.start('Daily'), { color: COLORS.blue, size: 19 });
+    const lock = needsAccount() ? ' 🔒' : '';
+    button(this, row[1], 612, 210, 54, `📅 Diário${lock}`, () => openGated(this, 'Daily'), { color: COLORS.blue, size: 19 });
     badge(row[1] + 95, pendingRewards());
-    button(this, row[2], 612, 210, 54, '🎫 Passe', () => this.scene.start('Pass'), { color: 0xd4a017, size: 19 });
+    button(this, row[2], 612, 210, 54, `🎫 Passe${lock}`, () => openGated(this, 'Pass'), { color: 0xd4a017, size: 19 });
     badge(row[2] + 95, passPending());
-    button(this, row[3], 612, 210, 54, '🛒 Loja', () => this.scene.start('Store'), { color: COLORS.purple, size: 19 });
+    button(this, row[3], 612, 210, 54, `🛒 Loja${lock}`, () => openGated(this, 'Store'), { color: COLORS.purple, size: 19 });
 
     cornerSoundToggles(this);
     button(this, 130, 46, 220, 48, `👤 ${displayName()}`, () => this.scene.start('Profile'), { color: COLORS.gray, size: 18 });
+    button(this, 330, 46, 160, 48, `🏆 Ranking${needsAccount() ? ' 🔒' : ''}`, () => openGated(this, 'Ranking'), { color: 0xd4a017, size: 18 });
 
     // moedas
     panel(this, W - 330, 46, 190, 50, { radius: 25 });

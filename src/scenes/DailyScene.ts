@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { needsAccount } from '../ui/gate';
 import { sound } from '../audio/sound';
 import {
   CHALLENGE_TIME, claimLogin, claimMission, daily, LOGIN_REWARDS, MISSION_ICON, missionText, MOD_TEXT, todayChallenge,
@@ -18,6 +19,7 @@ export class DailyScene extends Phaser.Scene {
   }
 
   create() {
+    if (needsAccount()) { this.scene.start('Login', { mode: 'signup' }); return; }
     const { width: W } = this.scale;
     const save = getSave();
     const d = daily();

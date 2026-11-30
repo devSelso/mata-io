@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { needsAccount } from '../ui/gate';
 import { sound } from '../audio/sound';
 import { checkout, PAYMENTS_MODE, type PayMethod } from '../game/payments';
 import { addSkin, equipSkin, getSave, spendGold, spendSeeds } from '../game/save';
@@ -28,6 +29,7 @@ export class StoreScene extends Phaser.Scene {
   }
 
   create() {
+    if (needsAccount()) { this.scene.start('Login', { mode: 'signup' }); return; }
     const { width: W } = this.scale;
     this.dynamic = [];
     this.buttons = [];

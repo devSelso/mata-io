@@ -270,3 +270,31 @@ export function buildArt2(scene: Phaser.Scene) {
     glowDot(c, 70, 26, 3.6, '#ff2a2a');
   });
 }
+
+/** Tocos de árvore do pódio do ranking (alturas diferentes para 1º, 2º e 3º). */
+export function buildPodiumArt(scene: Phaser.Scene) {
+  const stump = (key: string, h: number) => tex(scene, key, 150, h + 40, (c) => {
+    const top = 22, w = 120, x0 = 15;
+    // corpo
+    shape(c, () => {
+      c.moveTo(x0, top); c.lineTo(x0, top + h);
+      c.quadraticCurveTo(x0 + w / 2, top + h + 18, x0 + w, top + h);
+      c.lineTo(x0 + w, top);
+      c.closePath();
+    }, lin(c, x0, 0, x0 + w, 0, '#7a4f2c', '#3e2614'), 3);
+    // raízes
+    for (const [x, d] of [[x0 + 6, -14], [x0 + w - 6, 14]] as const) {
+      limb(c, [x, top + h - 18, x + d, top + h + 6], '#5a3a20', 9);
+    }
+    // casca (linhas)
+    c.strokeStyle = 'rgba(20,10,4,0.45)'; c.lineWidth = 2.5;
+    for (const x of [x0 + 26, x0 + 58, x0 + 92]) { c.beginPath(); c.moveTo(x, top + 18); c.quadraticCurveTo(x - 4, top + h / 2, x + 2, top + h - 6); c.stroke(); }
+    // topo com anéis
+    shape(c, () => c.ellipse(x0 + w / 2, top, w / 2, 18, 0, 0, TAU), rad(c, x0 + w / 2, top, w / 2, '#e8c48a', '#b98a52'), 3);
+    c.strokeStyle = 'rgba(120,80,40,0.55)'; c.lineWidth = 1.6;
+    for (const r of [12, 26, 40]) { c.beginPath(); c.ellipse(x0 + w / 2, top, r, r * 0.3, 0, 0, TAU); c.stroke(); }
+  });
+  stump('stump1', 190);
+  stump('stump2', 140);
+  stump('stump3', 105);
+}
