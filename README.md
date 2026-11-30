@@ -32,6 +32,8 @@ WASD ou setas para mover. O Saci ataca sozinho. A cada nível, escolha um poder 
 - 6 skins com rastro, aura e cores de efeito
 - Anúncios em modo de teste (`src/game/ads.ts`): reviver 1x por partida, dobrar ouro, intervalo com limite de 90 s
 - Pausa com ESC ou P
+- Passe de batalha (Temporada 1): trilha grátis e Passe da Mata (R$ 19,90)
+- Economia: 🪙 moedas (jogando) e 💎 diamantes (só com compra); skins simples por moeda e skins com efeitos por diamante
 - Diário: 3 missões por dia, prêmio por login seguido (7 dias) e desafio diário de 5 min (mesma lenda, regras e semente para todos; recorde local, ranking global depende do backend)
 
 ## Estrutura
@@ -49,3 +51,21 @@ WASD ou setas para mover. O Saci ataca sozinho. A cada nível, escolha um poder 
 - `src/game/heroes.ts`, `src/game/skins.ts`, `src/game/store.ts`: dados de lendas, skins e loja
 - `src/game/payments.ts`, `src/game/ads.ts`: pontos de troca para Mercado Pago e SDK de anúncios
 - `src/scenes/SelectScene.ts`, `src/scenes/StoreScene.ts`: escolha de lenda e loja
+
+## Celular
+
+- Abra o site no celular e use "Adicionar à tela inicial" (Chrome: menu ⋮; iPhone: Compartilhar). O jogo abre em tela cheia, na horizontal.
+- Controle: encoste o dedo em qualquer lugar e arraste (joystick). Botão II pausa.
+- `?touch` na URL força o modo toque para testar no PC.
+
+## Login e save na nuvem (Supabase)
+
+Sem configuração o jogo funciona como convidado (save só no aparelho). Para ligar contas, ranking e save na nuvem:
+
+1. Crie um projeto grátis em supabase.com.
+2. No SQL Editor, rode `supabase/schema.sql`.
+3. Em Authentication > Providers, ative **Email** (link mágico) e, se quiser, **Google** (precisa de um Client ID do Google Cloud).
+4. Em Authentication > URL Configuration, coloque a URL do site (e `http://localhost:5173` para testes) em Site URL e Redirect URLs.
+5. Copie `.env.example` para `.env` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings > API).
+
+Antes de lançar com compras reais, a validação de pontuação e entrega de itens deve ir para Edge Functions.

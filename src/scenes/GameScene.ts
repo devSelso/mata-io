@@ -6,6 +6,7 @@ import { addGold, getSave, recordWin } from '../game/save';
 import { maybeInterstitial, showRewarded } from '../game/ads';
 import { skinById, type SkinDef } from '../game/skins';
 import { addPassXp, runPassXp } from '../game/pass';
+import { submitChallengeScore } from '../game/auth';
 import { CHALLENGE_TIME, challengeScore, recordChallenge, recordRun, shareText, todayChallenge, type ChallengeDef, type RunResult } from '../game/daily';
 import { applyTree } from '../game/tree';
 import { baseStats, fire, leaf, note, pulse, rollUpgrades, trap, whirl, type Stats, type Upgrade } from '../game/upgrades';
@@ -1343,6 +1344,7 @@ export class GameScene extends Phaser.Scene {
     if (this.challenge) {
       const score = challengeScore(this.runResult());
       const best = recordChallenge(score);
+      void submitChallengeScore(this.challenge.day, score, this.hero.id);
       this.runPanel(win ? 'win' : 'lose', `🏅 ${score.toLocaleString('pt-BR')} pontos${best ? '  ·  Novo recorde do dia!' : ''}`);
     } else {
       const unlocked = win ? recordWin() : [];

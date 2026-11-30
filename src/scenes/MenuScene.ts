@@ -4,6 +4,7 @@ import { getSave, idlePending } from '../game/save';
 import { currentIdleRate } from '../game/tree';
 import { pendingRewards } from '../game/daily';
 import { passPending } from '../game/pass';
+import { displayName } from '../game/auth';
 import { button, COLORS, cornerSoundToggles, forestBackdrop, IS_TOUCH, label, panel } from '../ui/ui';
 import { sound } from '../audio/sound';
 
@@ -25,7 +26,7 @@ export class MenuScene extends Phaser.Scene {
     // moldura de mata nas bordas
     const decor: [string, number, number, number][] = [
       ['bush2', 260, 690, 1.3], ['fern', 380, 700, 1.4], ['bush', 1190, 650, 1.7],
-      ['bush2', 1040, 700, 1.3], ['mushroom', 960, 660, 1.4], ['rock', 120, 120, 1.3], ['bush2', 1180, 110, 1.4],
+      ['bush2', 1040, 700, 1.3], ['mushroom', 960, 660, 1.4], ['bush2', 1180, 110, 1.4],
       ['fern', 60, 300, 1.3], ['mushroom', 1230, 380, 1.2],
     ];
     decor.forEach(([k, x, y, s]) => this.add.image(x, y, k).setScale(s).setOrigin(0.5, 0.85));
@@ -57,6 +58,7 @@ export class MenuScene extends Phaser.Scene {
     button(this, row[3], 612, 210, 54, '🛒 Loja', () => this.scene.start('Store'), { color: COLORS.purple, size: 19 });
 
     cornerSoundToggles(this);
+    button(this, 130, 46, 220, 48, `👤 ${displayName()}`, () => this.scene.start('Login'), { color: COLORS.gray, size: 18 });
 
     // moedas
     panel(this, W - 330, 46, 190, 50, { radius: 25 });

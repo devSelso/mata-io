@@ -19,9 +19,13 @@ export interface SaveData {
   lastAd: number; // quando o último anúncio terminou (limite de frequência)
   daily?: DailyState; // missões, login seguido e desafio do dia
   pass?: PassState; // passe de batalha da temporada
+  updatedAt?: number; // para decidir entre save local e da nuvem
+  name?: string; // nome do jogador (conta)
 }
 
 let cache: SaveData | null = null;
+/** Avisado a cada gravação (usado para enviar o save à nuvem). */
+let onPersist: ((s: SaveData) => void) | null = null;
 
 export function addSeeds(n: number) {
   const s = getSave();
@@ -93,7 +97,10 @@ export function recordWin(): string[] {
 }
 
 function persist() {
-  if (cache) localStorage.setItem(KEY, JSON.stringify(cache));
+  if (!cache) return;
+  cache.updatedAt = Date.now();
+  localStorage.setItem(KEY, JSON.stringify(cache));
+  onPersist?.(cache);
 }
 
 export function loadGold() {
@@ -166,4 +173,15 @@ export function markAd() {
 /** Grava o save depois de mudanças feitas direto no objeto (ex.: estado diário). */
 export function saveNow() {
   persist();
+}
+
+export function setPersistHook(fn: ((s: SaveData) => void) | null) {
+  onPersist = fn;
+}
+
+/** Troca o save inteiro (ex.: veio da nuvem mais novo que o local). */
+export function replaceSave(data: SaveData) {
+  cache = data;
+  localStorage.setItem(KEY, JSON.stringify(cache));
+  getSave(); // completa campos que faltarem
 }
