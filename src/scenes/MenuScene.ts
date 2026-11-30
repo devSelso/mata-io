@@ -1,42 +1,65 @@
 import * as Phaser from 'phaser';
-import { loadGold } from '../game/save';
+import { hop } from '../art/anim';
+import { getSave, idlePending } from '../game/save';
+import { currentIdleRate } from '../game/tree';
+import { button, COLORS, forestBackdrop, label, panel } from '../ui/ui';
 
 export class MenuScene extends Phaser.Scene {
+  private saci!: Phaser.GameObjects.Image;
+  private shadow!: Phaser.GameObjects.Image;
+  private smoke!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private t = 0;
+
   constructor() {
     super('Menu');
   }
 
   create() {
-    const { width, height } = this.scale;
-    this.add.tileSprite(0, 0, width, height, 'grass').setOrigin(0).setAlpha(0.6);
+    const { width: W, height: H } = this.scale;
+    forestBackdrop(this);
 
-    this.add.text(width / 2, height * 0.3, 'LENDAS DA MATA', {
-      fontFamily: 'monospace', fontSize: '64px', color: '#ffe14a', stroke: '#1d2e1a', strokeThickness: 10,
-    }).setOrigin(0.5);
+    // moldura de mata nas bordas
+    const decor: [string, number, number, number][] = [
+      ['bush', 90, 640, 1.6], ['bush2', 240, 690, 1.3], ['fern', 380, 700, 1.4], ['bush', 1190, 650, 1.7],
+      ['bush2', 1040, 700, 1.3], ['mushroom', 960, 660, 1.4], ['rock', 120, 120, 1.3], ['bush2', 1180, 110, 1.4],
+      ['fern', 60, 300, 1.3], ['mushroom', 1230, 380, 1.2],
+    ];
+    decor.forEach(([k, x, y, s]) => this.add.image(x, y, k).setScale(s).setOrigin(0.5, 0.85));
 
-    this.add.text(width / 2, height * 0.3 + 70, 'protótipo · Saci', {
-      fontFamily: 'monospace', fontSize: '22px', color: '#cfe8c4',
-    }).setOrigin(0.5);
+    label(this, W / 2, 128, 'LENDAS DA MATA', 92, COLORS.goldText, '700').setOrigin(0.5).setShadow(0, 6, 'rgba(0,0,0,0.6)', 0, false, true);
+    label(this, W / 2, 200, 'As lendas despertaram para defender a floresta', 24, COLORS.sub, '400').setOrigin(0.5);
 
-    const saci = this.add.image(width / 2, height * 0.55, 'saci').setScale(4);
-    this.tweens.add({ targets: saci, angle: { from: -8, to: 8 }, yoyo: true, repeat: -1, duration: 500 });
+    // Saci pulando no menu
+    this.shadow = this.add.image(W / 2, 452, 'shadow').setScale(2.4);
+    this.saci = this.add.image(W / 2, 452, 'saci').setOrigin(0.5, 0.95).setScale(2.4);
+    this.smoke = this.add.particles(0, 0, 'puff', {
+      frequency: 180, lifespan: 1300, speedY: { min: -50, max: -25 }, speedX: { min: -10, max: 10 },
+      scale: { start: 0.25, end: 0.9 }, alpha: { start: 0.45, end: 0 },
+    });
 
-    const play = this.add.text(width / 2, height * 0.74, 'ENTER ou clique para jogar', {
-      fontFamily: 'monospace', fontSize: '28px', color: '#ffffff',
-    }).setOrigin(0.5);
-    this.tweens.add({ targets: play, alpha: 0.3, yoyo: true, repeat: -1, duration: 700 });
+    button(this, W / 2, 540, 300, 64, '▶  JOGAR', () => this.scene.start('Game'), { size: 28 });
+    const pending = idlePending(currentIdleRate());
+    button(this, W / 2, 620, 300, 56, `🌳  Árvore-Mãe${pending > 0 ? `  (+${pending})` : ''}`, () => this.scene.start('Tree'), {
+      color: 0xb07a2a, size: 22,
+    });
 
-    this.add.text(width / 2, height * 0.84, 'WASD / setas: mover · o Saci ataca sozinho · sobreviva 10 min', {
-      fontFamily: 'monospace', fontSize: '18px', color: '#a8c79c',
-    }).setOrigin(0.5);
+    // ouro
+    panel(this, W - 120, 46, 190, 50, { radius: 25 });
+    label(this, W - 120, 46, `🪙 ${getSave().gold}`, 24, COLORS.goldText).setOrigin(0.5);
 
-    this.add.text(width / 2, height * 0.9, `Ouro guardado: ${loadGold()}`, {
-      fontFamily: 'monospace', fontSize: '18px', color: '#ffc933',
-    }).setOrigin(0.5);
+    label(this, W / 2, H - 22, 'WASD ou setas para mover · o Saci ataca sozinho · sobreviva 10 minutos', 16, COLORS.sub, '400').setOrigin(0.5);
 
-    const start = () => this.scene.start('Game');
-    this.input.keyboard?.once('keydown-ENTER', start);
-    this.input.keyboard?.once('keydown-SPACE', start);
-    this.input.once('pointerdown', start);
+    this.input.keyboard?.once('keydown-ENTER', () => this.scene.start('Game'));
+    this.input.keyboard?.once('keydown-SPACE', () => this.scene.start('Game'));
+  }
+
+  update(_t: number, dt: number) {
+    this.t += dt / 1000;
+    const p = hop(this.t * 5, 34);
+    this.saci.setScale(2.4 * p.sx, 2.4 * p.sy);
+    this.saci.y = 452 - p.lift * 2;
+    this.saci.setAngle(Math.sin(this.t * 2.5) * 6);
+    this.shadow.setScale(2.4 * p.shadow);
+    this.smoke.setPosition(this.saci.x + 52, this.saci.y - 140);
   }
 }
