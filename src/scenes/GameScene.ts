@@ -28,14 +28,14 @@ interface EnemyKind {
 }
 
 const KINDS = {
-  formiga: { key: 'formiga', hp: 6, speed: 100, damage: 3, xp: 1, radius: 11, originY: 0.85, move: 'chase' },
-  capivara: { key: 'capivara', hp: 24, speed: 66, damage: 10, xp: 3, radius: 16, originY: 0.87, move: 'chase' },
-  cipo: { key: 'cipo', hp: 48, speed: 112, damage: 14, xp: 5, radius: 16, originY: 0.87, move: 'chase' },
-  morcego: { key: 'morcego', hp: 5, speed: 150, damage: 5, xp: 1, radius: 11, originY: 0.9, move: 'zigzag' },
-  sapo: { key: 'sapo', hp: 30, speed: 200, damage: 9, xp: 3, radius: 15, originY: 0.88, move: 'hop' },
-  vagalume: { key: 'vagalume', hp: 18, speed: 95, damage: 6, xp: 4, radius: 11, originY: 0.9, move: 'ranged' },
-  lobisomem: { key: 'lobisomem', name: 'Lobisomem', hp: 1400, speed: 100, damage: 22, xp: 40, radius: 26, originY: 0.93, move: 'charge', elite: true, gold: 12 },
-  cuca: { key: 'cuca', name: 'Cuca Corrompida', hp: 4000, speed: 85, damage: 30, xp: 0, radius: 44, originY: 0.92, move: 'chase', boss: true, gold: 40 },
+  formiga: { key: 'formiga', hp: 6, speed: 100, damage: 6, xp: 1, radius: 11, originY: 0.85, move: 'chase' },
+  capivara: { key: 'capivara', hp: 24, speed: 66, damage: 13, xp: 3, radius: 16, originY: 0.87, move: 'chase' },
+  cipo: { key: 'cipo', hp: 48, speed: 112, damage: 18, xp: 5, radius: 16, originY: 0.87, move: 'chase' },
+  morcego: { key: 'morcego', hp: 5, speed: 150, damage: 8, xp: 1, radius: 11, originY: 0.9, move: 'zigzag' },
+  sapo: { key: 'sapo', hp: 30, speed: 200, damage: 13, xp: 3, radius: 15, originY: 0.88, move: 'hop' },
+  vagalume: { key: 'vagalume', hp: 18, speed: 95, damage: 8, xp: 4, radius: 11, originY: 0.9, move: 'ranged' },
+  lobisomem: { key: 'lobisomem', name: 'Lobisomem', hp: 1400, speed: 100, damage: 30, xp: 40, radius: 26, originY: 0.93, move: 'charge', elite: true, gold: 12 },
+  cuca: { key: 'cuca', name: 'Cuca Corrompida', hp: 4000, speed: 85, damage: 40, xp: 0, radius: 44, originY: 0.92, move: 'chase', boss: true, gold: 40 },
 } satisfies Record<string, EnemyKind>;
 
 /** Composição das ondas ao longo do tempo: [a partir de (s), [inimigo, peso][]] */
@@ -171,6 +171,11 @@ export class GameScene extends Phaser.Scene {
   /** Recomeça no mesmo modo (normal ou desafio). */
   private restartRun() {
     this.scene.restart({ challenge: !!this.challenge });
+  }
+
+  /** Os bichos batem mais forte com o tempo: +1% de dano a cada 3 s (o dobro aos 5 min). */
+  private dangerMult() {
+    return 1 + this.elapsed / 300;
   }
 
   private hasMod(m: string) {
@@ -465,7 +470,7 @@ export class GameScene extends Phaser.Scene {
   private spawnWaves(dtMs: number) {
     this.spawnAcc += dtMs;
     // começo mais tranquilo: o primeiro minuto é para aprender, depois aperta
-    let interval = this.elapsed < 60 ? 950 - this.elapsed * 2 : Math.max(120, 830 - (this.elapsed - 60) * 1.5);
+    let interval = this.elapsed < 45 ? 850 - this.elapsed * 3 : Math.max(100, 720 - (this.elapsed - 45) * 1.6);
     if (this.bossSpawned) interval *= 2.5;
     interval *= this.spawnMult;
     if (this.spawnAcc < interval) return;
@@ -583,7 +588,7 @@ export class GameScene extends Phaser.Scene {
     sound.kill();
     if (e.kind.xp > 0) this.dropGem(x, y, e.kind.xp);
     if (Math.random() < 0.06 * this.stats.goldMult) this.dropCoin(x, y);
-    if (Math.random() < 0.012) this.dropHeart(x, y);
+    if (Math.random() < 0.008) this.dropHeart(x, y);
     for (let i = 0; i < (e.kind.gold ?? 0); i++) this.dropCoin(x + Phaser.Math.Between(-70, 70), y + Phaser.Math.Between(-70, 70));
     e.disableBody(true, true);
     if (e === this.boss) this.boss = null;
@@ -593,14 +598,14 @@ export class GameScene extends Phaser.Scene {
 
   private onPlayerHit(e: Enemy) {
     if (!e.active || this.clock < e.charmedUntil) return;
-    this.damagePlayer(e.kind.damage);
+    this.damagePlayer(e.kind.damage * this.dangerMult());
   }
 
   private damagePlayer(dmg: number) {
     if (this.over || this.paused || this.clock < this.invulnUntil) return;
     this.hp -= dmg;
     sound.hurt();
-    this.invulnUntil = this.clock + 800;
+    this.invulnUntil = this.clock + 550;
     this.cameras.main.shake(90, 0.004);
     this.cameras.main.flash(80, 120, 0, 20);
     this.hp = Math.max(0, this.hp);
@@ -1126,7 +1131,7 @@ export class GameScene extends Phaser.Scene {
       const life = (s.getData('life') as number) - dtMs;
       s.setData('life', life);
       if ((s.x - hx) ** 2 + (s.y - hy) ** 2 < 24 * 24) {
-        this.damagePlayer(7);
+        this.damagePlayer(10 * this.dangerMult());
         s.setActive(false).setVisible(false);
       } else if (life <= 0) {
         s.setActive(false).setVisible(false);
@@ -1438,7 +1443,7 @@ export class GameScene extends Phaser.Scene {
     this.hudHp.setText(`${Math.ceil(this.hp)} / ${this.stats.maxHp}`);
 
     g.fillStyle(dark, 0.85).fillRoundedRect(W / 2 - 78, 42, 156, 44, 22);
-    this.hudTime.setText(this.challenge ? `🏆 ${this.fmtTime(Math.max(0, CHALLENGE_TIME - this.elapsed))}` : this.elapsed < BOSS_TIME ? this.fmtTime(this.elapsed) : 'CHEFE!');
+    this.hudTime.setText(this.challenge ? `🏆 ${this.fmtTime(Math.max(0, CHALLENGE_TIME - this.elapsed))}` : this.elapsed < BOSS_TIME ? this.fmtTime(BOSS_TIME - this.elapsed) : 'CHEFE!');
 
     g.fillStyle(dark, 0.85).fillRoundedRect(W - 310, 42, 140, 44, 22).fillRoundedRect(W - 160, 42, 140, 44, 22);
     this.hudKills.setText(`💀 ${this.kills}`);
