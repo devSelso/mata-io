@@ -17,7 +17,7 @@ for (const ev of ['pointerdown', 'keydown', 'touchstart']) {
   window.addEventListener(ev, () => sound.unlock(), { capture: true });
 }
 
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   width: 1280,
@@ -37,3 +37,4 @@ new Phaser.Game({
   },
   scene: [BootScene, MenuScene, SelectScene, GameScene, TreeScene, StoreScene],
 });
+if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game; // inspeção em testes

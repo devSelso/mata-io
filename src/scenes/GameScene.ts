@@ -563,6 +563,8 @@ export class GameScene extends Phaser.Scene {
     this.invulnUntil = this.clock + 800;
     this.cameras.main.shake(90, 0.004);
     this.cameras.main.flash(80, 120, 0, 20);
+    this.hp = Math.max(0, this.hp);
+    this.drawHud();
     if (this.hp > 0) return;
     if (this.stats.revives > 0) {
       this.stats.revives--;

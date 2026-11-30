@@ -27,6 +27,11 @@ WASD ou setas para mover. O Saci ataca sozinho. A cada nível, escolha um poder 
 - Árvore-Mãe: 9 upgrades permanentes comprados com ouro e produção idle (máx 8 h)
 - Arte vetorial gerada por código, Saci pulando numa perna só, partículas e números de dano
 - Som 100% sintetizado (Web Audio): efeitos e música procedural em ritmo de baião (zabumba, triângulo, sanfona); tecla M liga/desliga tudo
+- 4 lendas (Saci, Curupira, Iara, Boitatá) com armas próprias; inimigos com comportamentos (zigue-zague, pulo, tiro, investida) e Lobisomem aos 5 min
+- Loja: Sementes de Ouro, Pacote Inicial, troca por ouro, Sem anúncios e aba de Skins (pagamento em modo de teste, ver `src/game/payments.ts`)
+- 6 skins com rastro, aura e cores de efeito
+- Anúncios em modo de teste (`src/game/ads.ts`): reviver 1x por partida, dobrar ouro, intervalo com limite de 90 s
+- Pausa com ESC ou P
 
 ## Estrutura
 
@@ -39,4 +44,7 @@ WASD ou setas para mover. O Saci ataca sozinho. A cada nível, escolha um poder 
 - `src/scenes/TreeScene.ts`: tela da Árvore-Mãe
 - `src/game/upgrades.ts`: atributos, armas por nível e upgrades da partida
 - `src/game/tree.ts`: upgrades permanentes da Árvore-Mãe
-- `src/game/save.ts`: save local (ouro, árvore, produção idle)
+- `src/game/save.ts`: save local (ouro, sementes, árvore, lendas, skins, compras)
+- `src/game/heroes.ts`, `src/game/skins.ts`, `src/game/store.ts`: dados de lendas, skins e loja
+- `src/game/payments.ts`, `src/game/ads.ts`: pontos de troca para Mercado Pago e SDK de anúncios
+- `src/scenes/SelectScene.ts`, `src/scenes/StoreScene.ts`: escolha de lenda e loja
