@@ -27,7 +27,7 @@ export class DailyScene extends Phaser.Scene {
     button(this, 110, 46, 160, 48, '← Menu', () => this.scene.start('Menu'), { color: COLORS.gray, size: 20 });
     label(this, W / 2 - 60, 46, '📅 Diário', 40, COLORS.goldText, '700').setOrigin(0.5);
     panel(this, W - 330, 46, 190, 50, { radius: 25 });
-    label(this, W - 330, 46, `🌰 ${save.seeds}`, 24, '#ffe9b0').setOrigin(0.5);
+    label(this, W - 330, 46, `💎 ${save.seeds}`, 24, '#ffe9b0').setOrigin(0.5);
     panel(this, W - 120, 46, 190, 50, { radius: 25 });
     label(this, W - 120, 46, `🪙 ${save.gold}`, 24, COLORS.goldText).setOrigin(0.5);
 
@@ -47,7 +47,7 @@ export class DailyScene extends Phaser.Scene {
   }
 
   private reward(gold: number, seeds: number) {
-    return [gold ? `🪙 ${gold}` : '', seeds ? `🌰 ${seeds}` : ''].filter(Boolean).join('  ');
+    return [gold ? `🪙 ${gold}` : '', seeds ? `💎 ${seeds}` : ''].filter(Boolean).join('  ');
   }
 
   private celebrate(x: number, y: number) {

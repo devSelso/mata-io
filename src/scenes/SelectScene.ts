@@ -43,7 +43,7 @@ export class SelectScene extends Phaser.Scene {
       if (h.anim === 'snake') {
         for (let s = 5; s >= 1; s--) segs.push(this.add.image(x - 18 - s * 12, y - 130, 'fireseg').setScale(1.3 - s * 0.12).setBlendMode(Phaser.BlendModes.ADD));
       }
-      const owned = skinsOf(h.id).filter((sk) => sk.price === 0 || save.skins.includes(sk.id));
+      const owned = skinsOf(h.id).filter((sk) => sk.currency === 'free' || save.skins.includes(sk.id));
       const skin = skinById(save.equipped[h.id], h.id);
       const cur = owned.includes(skin) ? skin : owned[0] ?? skin;
       const img = this.add.image(x, y - 105, cur?.tex ?? h.tex).setOrigin(0.5, 0.95).setScale(1.7);

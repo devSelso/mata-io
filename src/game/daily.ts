@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { addGold, addSeeds, getSave, saveNow } from './save';
+import { addPassXp } from './pass';
 
 /**
  * Conteúdo diário: o que faz o jogador voltar todo dia.
@@ -64,16 +65,16 @@ function rollMissions(key: string): Mission[] {
     target: p.targets[Math.min(i, 2)],
     progress: 0,
     claimed: false,
-    gold: [60, 100, 150][i],
-    seeds: [0, 5, 10][i],
+    gold: [80, 130, 200][i],
+    seeds: 0, // diamante só vem de compra
   }));
 }
 
 // ------------------------------------------------------------ login seguido
 
 export const LOGIN_REWARDS: { gold: number; seeds: number }[] = [
-  { gold: 50, seeds: 0 }, { gold: 80, seeds: 0 }, { gold: 0, seeds: 10 }, { gold: 120, seeds: 0 },
-  { gold: 150, seeds: 0 }, { gold: 0, seeds: 20 }, { gold: 300, seeds: 30 },
+  { gold: 50, seeds: 0 }, { gold: 80, seeds: 0 }, { gold: 100, seeds: 0 }, { gold: 120, seeds: 0 },
+  { gold: 150, seeds: 0 }, { gold: 200, seeds: 0 }, { gold: 500, seeds: 0 },
 ];
 
 // ------------------------------------------------------------ desafio diário
@@ -134,6 +135,7 @@ export function daily(): DailyState {
     d.day = today;
     d.missions = rollMissions(today);
   }
+  for (const m of d.missions) m.seeds = 0; // diamante só vem de compra (corrige missões antigas)
   if (d.lastLogin !== today) {
     d.streak = d.lastLogin === yesterdayKey() ? (d.streak % 7) + 1 : 1;
     d.lastLogin = today;
@@ -163,6 +165,7 @@ export function claimMission(i: number) {
   const m = daily().missions[i];
   if (!m || m.claimed || m.progress < m.target) return false;
   m.claimed = true;
+  addPassXp(150);
   addGold(m.gold);
   addSeeds(m.seeds);
   saveNow();

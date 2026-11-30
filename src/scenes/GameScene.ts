@@ -5,6 +5,7 @@ import { HEROES, heroById, type HeroDef } from '../game/heroes';
 import { addGold, getSave, recordWin } from '../game/save';
 import { maybeInterstitial, showRewarded } from '../game/ads';
 import { skinById, type SkinDef } from '../game/skins';
+import { addPassXp, runPassXp } from '../game/pass';
 import { CHALLENGE_TIME, challengeScore, recordChallenge, recordRun, shareText, todayChallenge, type ChallengeDef, type RunResult } from '../game/daily';
 import { applyTree } from '../game/tree';
 import { baseStats, fire, leaf, note, pulse, rollUpgrades, trap, whirl, type Stats, type Upgrade } from '../game/upgrades';
@@ -142,6 +143,7 @@ export class GameScene extends Phaser.Scene {
   private challenge: ChallengeDef | null = null;
   private rng = new Phaser.Math.RandomDataGenerator();
   private eliteKills = 0;
+  private passXp = 0;
   private enemySpeed = 1;
   private spawnMult = 1;
   private eliteAt = ELITE_TIME;
@@ -215,7 +217,7 @@ export class GameScene extends Phaser.Scene {
     this.paused = false; this.over = false; this.boss = null; this.bossSpawned = false; this.eliteSpawned = false; this.nextElite = 0;
     this.levelUpOpen = false; this.pauseUi = null; this.goldBanked = false; this.adReviveUsed = !!c; this.lastTrail = 0;
     this.skin = skinById(save.equipped[h.id], h.id);
-    if (this.skin.price > 0 && !save.skins.includes(this.skin.id)) this.skin = skinById(undefined, h.id);
+    if (this.skin.currency !== 'free' && !save.skins.includes(this.skin.id)) this.skin = skinById(undefined, h.id);
     this.orbs = []; this.traps = []; this.flames = []; this.segs = []; this.trail = [];
     this.dmgTexts = []; this.dmgIdx = 0; this.lastDmgText = 0;
 
@@ -242,7 +244,9 @@ export class GameScene extends Phaser.Scene {
     this.heroImg = this.add.image(WORLD / 2, WORLD / 2, this.skin.tex).setOrigin(0.5, h.anim === 'snake' ? 0.5 : 0.95);
     if (h.anim === 'snake') {
       for (let i = 0; i < 9; i++) {
-        this.segs.push(this.add.image(WORLD / 2, WORLD / 2, 'fireseg').setBlendMode(Phaser.BlendModes.ADD).setScale(1.15 - i * 0.07));
+        const seg = this.add.image(WORLD / 2, WORLD / 2, 'fireseg').setBlendMode(Phaser.BlendModes.ADD).setScale(1.15 - i * 0.07);
+        if (this.skin.fx.segTint !== undefined) seg.setTint(this.skin.fx.segTint);
+        this.segs.push(seg);
       }
       for (let i = 0; i < 60; i++) this.trail.push({ x: WORLD / 2 - i * 3, y: WORLD / 2 });
     }
@@ -1294,7 +1298,7 @@ export class GameScene extends Phaser.Scene {
     } else {
       const unlocked = win ? recordWin() : [];
       const extra = unlocked.length ? `   ·   Nova lenda: ${unlocked.map((id) => heroById(id).name).join(', ')}!` : '';
-      this.runPanel(win ? 'win' : 'lose', `Ouro guardado: ${total}${extra}`);
+      this.runPanel(win ? 'win' : 'lose', `Moedas: ${total}  ·  +${this.passXp} XP do passe${extra}`);
     }
     this.input.keyboard?.once('keydown-R', () => this.restartRun());
   }
@@ -1308,6 +1312,8 @@ export class GameScene extends Phaser.Scene {
     if (this.goldBanked) return getSave().gold;
     this.goldBanked = true;
     recordRun(this.runResult());
+    this.passXp = runPassXp(this.runResult());
+    addPassXp(this.passXp);
     return addGold(this.gold);
   }
 

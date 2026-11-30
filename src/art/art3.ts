@@ -13,7 +13,7 @@ interface SaciPal {
   extra?: (c: Ctx) => void;
 }
 
-function drawSaci(c: Ctx, p: SaciPal) {
+export function drawSaci(c: Ctx, p: SaciPal) {
   if (p.glow) {
     c.fillStyle = rad(c, 36, 46, 40, p.glow, 'rgba(0,0,0,0)');
     c.beginPath(); c.arc(36, 46, 40, 0, TAU); c.fill();
@@ -60,7 +60,7 @@ interface CuruPal {
   extra?: (c: Ctx) => void;
 }
 
-function drawCurupira(c: Ctx, p: CuruPal) {
+export function drawCurupira(c: Ctx, p: CuruPal) {
   c.fillStyle = rad(c, 38, 20, 34, p.hairGlow, 'rgba(0,0,0,0)');
   c.beginPath(); c.arc(38, 20, 34, 0, TAU); c.fill();
   limb(c, [32, 64, 30, 82], p.limb, 7);

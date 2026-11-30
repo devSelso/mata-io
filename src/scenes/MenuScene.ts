@@ -3,6 +3,7 @@ import { hop } from '../art/anim';
 import { getSave, idlePending } from '../game/save';
 import { currentIdleRate } from '../game/tree';
 import { pendingRewards } from '../game/daily';
+import { passPending } from '../game/pass';
 import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
 import { sound } from '../audio/sound';
 
@@ -41,23 +42,25 @@ export class MenuScene extends Phaser.Scene {
 
     button(this, W / 2, 530, 300, 64, '▶  JOGAR', () => this.scene.start('Select'), { size: 28 });
     const pending = idlePending(currentIdleRate());
-    button(this, W / 2 - 235, 612, 220, 54, `🌳 Árvore${pending > 0 ? ` (+${pending})` : ''}`, () => this.scene.start('Tree'), {
-      color: 0xb07a2a, size: 20,
-    });
-    const rewards = pendingRewards();
-    button(this, W / 2, 612, 220, 54, '📅 Diário', () => this.scene.start('Daily'), { color: COLORS.blue, size: 20 });
-    if (rewards > 0) {
-      const badge = this.add.circle(W / 2 + 100, 588, 15, COLORS.red).setStrokeStyle(2, 0xffffff).setDepth(5);
-      label(this, W / 2 + 100, 588, String(rewards), 16, '#ffffff', '700').setOrigin(0.5).setDepth(6);
-      this.tweens.add({ targets: badge, scale: 1.2, yoyo: true, repeat: -1, duration: 500 });
-    }
-    button(this, W / 2 + 235, 612, 220, 54, '🛒 Loja', () => this.scene.start('Store'), { color: COLORS.purple, size: 20 });
+    const badge = (x: number, n: number) => {
+      if (n <= 0) return;
+      const b = this.add.circle(x, 588, 15, COLORS.red).setStrokeStyle(2, 0xffffff).setDepth(5);
+      label(this, x, 588, String(n), 16, '#ffffff', '700').setOrigin(0.5).setDepth(6);
+      this.tweens.add({ targets: b, scale: 1.2, yoyo: true, repeat: -1, duration: 500 });
+    };
+    const row = [W / 2 - 345, W / 2 - 115, W / 2 + 115, W / 2 + 345];
+    button(this, row[0], 612, 210, 54, `🌳 Árvore${pending > 0 ? ` (+${pending})` : ''}`, () => this.scene.start('Tree'), { color: 0xb07a2a, size: 19 });
+    button(this, row[1], 612, 210, 54, '📅 Diário', () => this.scene.start('Daily'), { color: COLORS.blue, size: 19 });
+    badge(row[1] + 95, pendingRewards());
+    button(this, row[2], 612, 210, 54, '🎫 Passe', () => this.scene.start('Pass'), { color: 0xd4a017, size: 19 });
+    badge(row[2] + 95, passPending());
+    button(this, row[3], 612, 210, 54, '🛒 Loja', () => this.scene.start('Store'), { color: COLORS.purple, size: 19 });
 
     cornerSoundToggles(this);
 
     // moedas
     panel(this, W - 330, 46, 190, 50, { radius: 25 });
-    label(this, W - 330, 46, `🌰 ${getSave().seeds}`, 24, '#ffe9b0').setOrigin(0.5);
+    label(this, W - 330, 46, `💎 ${getSave().seeds}`, 24, '#ffe9b0').setOrigin(0.5);
     panel(this, W - 120, 46, 190, 50, { radius: 25 });
     label(this, W - 120, 46, `🪙 ${getSave().gold}`, 24, COLORS.goldText).setOrigin(0.5);
 

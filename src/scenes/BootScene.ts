@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { buildArt } from '../art/art';
 import { buildArt2 } from '../art/art2';
 import { buildSkinArt } from '../art/art3';
+import { buildSkinArt2 } from '../art/art4';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -18,6 +19,7 @@ export class BootScene extends Phaser.Scene {
       buildArt(this);
       buildArt2(this);
       buildSkinArt(this);
+      buildSkinArt2(this);
       this.scene.start('Menu');
     });
   }

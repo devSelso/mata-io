@@ -9,6 +9,7 @@ import { TreeScene } from './scenes/TreeScene';
 import { SelectScene } from './scenes/SelectScene';
 import { StoreScene } from './scenes/StoreScene';
 import { DailyScene } from './scenes/DailyScene';
+import { PassScene } from './scenes/PassScene';
 import { sound } from './audio/sound';
 
 if (import.meta.env.DEV) (window as unknown as { __sound: typeof sound }).__sound = sound; // inspeção em testes
@@ -36,6 +37,6 @@ const game = new Phaser.Game({
     default: 'arcade',
     arcade: { debug: false },
   },
-  scene: [BootScene, MenuScene, SelectScene, GameScene, TreeScene, StoreScene, DailyScene],
+  scene: [BootScene, MenuScene, SelectScene, GameScene, TreeScene, StoreScene, DailyScene, PassScene],
 });
 if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game; // inspeção em testes
