@@ -4,6 +4,8 @@ import { getSave, idlePending } from '../game/save';
 import { currentIdleRate } from '../game/tree';
 import { pendingRewards } from '../game/daily';
 import { passPending } from '../game/pass';
+import { HEROES, heroById, type HeroDef } from '../game/heroes';
+import { skinById } from '../game/skins';
 import { displayName } from '../game/auth';
 import { button, COLORS, cornerSoundToggles, forestBackdrop, IS_TOUCH, label, panel } from '../ui/ui';
 import { sound } from '../audio/sound';
@@ -14,6 +16,7 @@ export class MenuScene extends Phaser.Scene {
   private shadow!: Phaser.GameObjects.Image;
   private smoke!: Phaser.GameObjects.Particles.ParticleEmitter;
   private t = 0;
+  private hero: HeroDef = HEROES[0];
 
   constructor() {
     super('Menu');
@@ -34,13 +37,19 @@ export class MenuScene extends Phaser.Scene {
     label(this, W / 2, 128, 'LENDAS DA MATA', 92, COLORS.goldText, '700').setOrigin(0.5).setShadow(0, 6, 'rgba(0,0,0,0.6)', 0, false, true);
     label(this, W / 2, 200, 'As lendas despertaram para defender a floresta', 24, COLORS.sub, '400').setOrigin(0.5);
 
-    // Saci pulando no menu
+    // a lenda escolhida (com a skin equipada) no centro do menu
+    const save = getSave();
+    this.hero = heroById(save.heroes.includes(save.hero) ? save.hero : 'saci');
+    const skin = skinById(save.equipped[this.hero.id], this.hero.id);
+    const tex = skin.currency === 'free' || save.skins.includes(skin.id) ? skin.tex : this.hero.tex;
+    const snake = this.hero.anim === 'snake';
     this.shadow = this.add.image(W / 2, 452, 'shadow').setScale(2.4);
-    this.saci = this.add.image(W / 2, 452, 'saci').setOrigin(0.5, 0.95).setScale(2.4);
+    this.saci = this.add.image(W / 2, snake ? 400 : 452, tex).setOrigin(0.5, snake ? 0.5 : 0.95).setScale(snake ? 2.8 : 2.4);
     this.smoke = this.add.particles(0, 0, 'puff', {
       frequency: 180, lifespan: 1300, speedY: { min: -50, max: -25 }, speedX: { min: -10, max: 10 },
       scale: { start: 0.25, end: 0.9 }, alpha: { start: 0.45, end: 0 },
     });
+    if (this.hero.id !== 'saci') this.smoke.stop();
 
     button(this, W / 2, 530, 300, 64, '▶  JOGAR', () => this.scene.start('Select'), { size: 28 });
     const pending = idlePending(currentIdleRate());
@@ -77,11 +86,26 @@ export class MenuScene extends Phaser.Scene {
 
   update(_t: number, dt: number) {
     this.t += dt / 1000;
-    const p = hop(this.t * 5, 34);
-    this.saci.setScale(2.4 * p.sx, 2.4 * p.sy);
-    this.saci.y = 452 - p.lift * 2;
-    this.saci.setAngle(Math.sin(this.t * 2.5) * 6);
-    this.shadow.setScale(2.4 * p.shadow);
-    this.smoke.setPosition(this.saci.x + 52, this.saci.y - 140);
+    const anim = this.hero.anim;
+    if (anim === 'hop') {
+      const p = hop(this.t * 5, 34);
+      this.saci.setScale(2.4 * p.sx, 2.4 * p.sy);
+      this.saci.y = 452 - p.lift * 1.3;
+      this.saci.setAngle(Math.sin(this.t * 2.5) * 6);
+      this.shadow.setScale(2.4 * p.shadow);
+      this.smoke.setPosition(this.saci.x + 52, this.saci.y - 140);
+    } else if (anim === 'run') {
+      const b = Math.abs(Math.sin(this.t * 7));
+      this.saci.y = 452 - b * 14;
+      this.saci.setAngle(Math.sin(this.t * 7) * 4);
+      this.shadow.setScale(2.4 * (1 - b * 0.15));
+    } else if (anim === 'float') {
+      this.saci.y = 430 - Math.sin(this.t * 2.5) * 12;
+      this.saci.setAngle(Math.sin(this.t * 1.7) * 5);
+      this.shadow.setScale(2.1 + Math.sin(this.t * 2.5) * 0.1);
+    } else {
+      this.saci.y = 400 + Math.sin(this.t * 3) * 10;
+      this.saci.setAngle(Math.sin(this.t * 2) * 6);
+    }
   }
 }

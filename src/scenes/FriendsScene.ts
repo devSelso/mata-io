@@ -71,8 +71,8 @@ export class FriendsScene extends Phaser.Scene {
 
   private row(r: FriendRow, y: number) {
     const h = heroById(r.avatar);
-    this.add.circle(90, y, 22, h.color, 0.25).setStrokeStyle(2, h.color);
-    this.add.image(90, h.anim === 'snake' ? y : y + 18, h.tex).setOrigin(0.5, h.anim === 'snake' ? 0.5 : 0.95).setScale(h.anim === 'snake' ? 0.55 : 0.42);
+    this.add.circle(90, y, 24, h.color, 0.25).setStrokeStyle(2, h.color);
+    this.add.image(90, h.anim === 'snake' ? y : y + 24, h.tex).setOrigin(0.5, h.anim === 'snake' ? 0.5 : 0.95).setScale(h.anim === 'snake' ? 0.75 : 0.62);
     label(this, 124, y, r.username, 19, COLORS.text, '600').setOrigin(0, 0.5);
     if (r.status === 'incoming') {
       label(this, 124 + 170, y, 'quer ser seu amigo', 14, COLORS.goldText, '500').setOrigin(0, 0.5);

@@ -205,7 +205,7 @@ export class StoreScene extends Phaser.Scene {
       this.add2(label(this, x, y + 28, p.desc, 14, COLORS.sub, '400').setOrigin(0.5));
     } else {
       this.add2(label(this, x - w / 2 + 22, y - 18, `${p.icon} ${p.name}`, 20, COLORS.text, '700').setOrigin(0, 0.5));
-      this.add2(label(this, x - w / 2 + 22, y + 10, p.desc, 14, COLORS.sub, '400').setOrigin(0, 0.5));
+      this.add2(label(this, x - w / 2 + 22, y + 10, p.desc, 14, COLORS.sub, '400').setOrigin(0, 0.5).setWordWrapWidth(w - 170));
     }
 
     const bw = tall ? w - 30 : 110;

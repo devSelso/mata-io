@@ -46,14 +46,15 @@ export class SelectScene extends Phaser.Scene {
       const owned = skinsOf(h.id).filter((sk) => sk.currency === 'free' || save.skins.includes(sk.id));
       const skin = skinById(save.equipped[h.id], h.id);
       const cur = owned.includes(skin) ? skin : owned[0] ?? skin;
-      const img = this.add.image(x, y - 105, cur?.tex ?? h.tex).setOrigin(0.5, 0.95).setScale(1.7);
+      const snake = h.anim === 'snake';
+      const img = this.add.image(x, snake ? y - 150 : y - 82, cur?.tex ?? h.tex).setOrigin(0.5, snake ? 0.5 : 0.95).setScale(snake ? 1.9 : 1.45);
       if (!unlocked) { img.setTint(0x101418); segs.forEach((s) => s.setVisible(false)); }
-      this.portraits.push({ hero: h, img, segs, x, y: y - 105 });
+      this.portraits.push({ hero: h, img, segs, x, y: snake ? y - 130 : y - 82 });
       if (!unlocked) label(this, x, y - 150, '🔒', 44).setOrigin(0.5);
 
       if (unlocked && owned.length > 1) {
-        const pill = this.add.rectangle(x, y - 72, 170, 28, 0x9d4edd, 0.9).setRounded(14).setInteractive({ useHandCursor: true });
-        label(this, x, y - 72, `🎨 ${cur.name}  ▸`, 14, '#ffffff', '600').setOrigin(0.5);
+        const pill = this.add.rectangle(x, y - 66, 170, 28, 0x9d4edd, 1).setRounded(14).setInteractive({ useHandCursor: true });
+        label(this, x, y - 66, `🎨 ${cur.name}  ▸`, 14, '#ffffff', '600').setOrigin(0.5);
         pill.on('pointerup', () => {
           const next = owned[(owned.indexOf(cur) + 1) % owned.length];
           equipSkin(h.id, next.id);
@@ -61,13 +62,14 @@ export class SelectScene extends Phaser.Scene {
           this.scene.restart();
         });
       }
-      label(this, x, y - 40, h.name, 32, COLORS.text, '700').setOrigin(0.5);
-      label(this, x, y - 8, h.title, 15, COLORS.sub, '400').setOrigin(0.5);
+      label(this, x, y - 28, h.name, 30, COLORS.text, '700').setOrigin(0.5);
+      label(this, x, y + 2, h.title, 15, COLORS.sub, '400').setOrigin(0.5);
       label(this, x, y + 42, h.desc, 16, COLORS.text, '400').setOrigin(0.5).setAlign('center').setWordWrapWidth(240);
       label(this, x, y + 100, `❤️ ${h.hp}    💨 ${h.speed}`, 18, COLORS.text).setOrigin(0.5);
-      label(this, x, y + 132, h.weaponName, 17, COLORS.goldText).setOrigin(0.5);
+      label(this, x, y + 134, h.kit.map((k) => k.icon).join('   '), 22).setOrigin(0.5);
+      label(this, x, y + 158, `começa com ${h.kit[0].name}`, 13, COLORS.goldText, '500').setOrigin(0.5);
 
-      const by = y + 190;
+      const by = y + 198;
       if (unlocked) {
         const b = button(this, x, by, 220, 48, selected ? '✓ Escolhida' : 'Escolher', () => {
           selectHero(h.id);

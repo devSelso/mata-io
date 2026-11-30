@@ -21,7 +21,7 @@ export const TREE: TreeUpgrade[] = [
   { id: 'ima', icon: '🧲', name: 'Raízes que Puxam', max: 5, baseCost: 15, growth: 1.5, effect: (lv) => `+${lv * 15}% de alcance de coleta` },
   { id: 'xp', icon: '📖', name: 'Sabedoria Antiga', max: 5, baseCost: 30, growth: 1.6, effect: (lv) => `+${lv * 8}% de XP` },
   { id: 'ouro', icon: '🪙', name: 'Sorte do Saci', max: 5, baseCost: 30, growth: 1.7, effect: (lv) => `+${lv * 20}% de ouro` },
-  { id: 'regen', icon: '💧', name: 'Orvalho', max: 5, baseCost: 40, growth: 1.7, effect: (lv) => `regenera ${(lv * 0.3).toFixed(1)} vida/s` },
+  { id: 'regen', icon: '💧', name: 'Orvalho', max: 5, baseCost: 40, growth: 1.7, effect: (lv) => `+${(lv * 0.3).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} vida/s` },
   { id: 'idle', icon: '🌱', name: 'Raízes Profundas', max: 10, baseCost: 25, growth: 1.5, effect: (lv) => `árvore produz ${idleRate(lv)} ouro/min` },
   { id: 'reviver', icon: '✨', name: 'Segunda Chance', max: 1, baseCost: 250, growth: 1, effect: () => 'revive 1 vez por partida' },
 ];

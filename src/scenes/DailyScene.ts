@@ -128,11 +128,11 @@ export class DailyScene extends Phaser.Scene {
     label(this, x - 140, y + 40, h.name, 20, COLORS.text, '700').setOrigin(0.5);
     c.mods.forEach((m, i) => label(this, x - 70, y - 70 + i * 36, MOD_TEXT[m], 16, COLORS.text, '500').setOrigin(0, 0.5));
     label(this, x - 70, y + 10, 'Sem bônus da Árvore-Mãe', 14, COLORS.sub, '400').setOrigin(0, 0.5);
-    label(this, x, y + 80, d.challengeBest ? `Seu recorde hoje: 🏅 ${d.challengeBest.toLocaleString('pt-BR')}` : 'Você ainda não jogou hoje', 18, COLORS.text, '600').setOrigin(0.5);
-    label(this, x - 90, y + 110, `Tentativas: ${d.challengeTries}`, 14, COLORS.sub, '400').setOrigin(0.5);
-    if (AUTH_ENABLED) button(this, x + 110, y + 110, 170, 34, '🌎 Ver ranking', () => this.scene.start('Ranking', { board: 'daily' }), { color: COLORS.blue, size: 15 });
-    else label(this, x + 110, y + 110, 'Ranking global: em breve', 14, COLORS.sub, '400').setOrigin(0.5);
-    button(this, x, y + 156, 300, 56, '▶  Jogar desafio', () => this.scene.start('Game', { challenge: true }), { size: 24 });
+    label(this, x, y + 66, d.challengeBest ? `Seu recorde hoje: 🏅 ${d.challengeBest.toLocaleString('pt-BR')}` : 'Você ainda não jogou hoje', 18, COLORS.text, '600').setOrigin(0.5);
+    label(this, x - 200, y + 104, `Tentativas hoje: ${d.challengeTries}`, 15, COLORS.sub, '400').setOrigin(0, 0.5);
+    if (AUTH_ENABLED) button(this, x + 120, y + 104, 170, 38, '🏆 Ver ranking', () => this.scene.start('Ranking', { board: 'daily' }), { color: COLORS.blue, size: 15 });
+    else label(this, x + 120, y + 104, 'Ranking global: em breve', 14, COLORS.sub, '400').setOrigin(0.5);
+    button(this, x, y + 162, 320, 54, '▶  Jogar desafio', () => this.scene.start('Game', { challenge: true }), { size: 24 });
   }
 
 }

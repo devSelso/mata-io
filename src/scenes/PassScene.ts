@@ -68,12 +68,33 @@ export class PassScene extends Phaser.Scene {
     this.scrollX = Phaser.Math.Clamp((Math.max(1, tier) - 3) * COL_W, 0, this.maxScroll);
     this.applyScroll();
 
-    // etiquetas fixas à esquerda (por cima da trilha)
-    this.add.rectangle(0, 236, TRACK_X - 10, 360, 0x0b1a14, 0.96).setOrigin(0).setDepth(20);
-    label(this, 120, ROW_FREE, 'Grátis', 22, COLORS.text, '700').setOrigin(0.5).setDepth(21);
-    label(this, 120, ROW_FREE + 30, 'para todos', 14, COLORS.sub, '400').setOrigin(0.5).setDepth(21);
-    label(this, 120, ROW_PREM, '🎫 Passe', 22, COLORS.goldText, '700').setOrigin(0.5).setDepth(21);
-    label(this, 120, ROW_PREM + 30, p.premium ? 'ativo' : 'da Mata', 14, COLORS.sub, '400').setOrigin(0.5).setDepth(21);
+    // etiquetas fixas à esquerda: o mesmo chão da mata cobre a trilha que passa por baixo
+    this.add.tileSprite(0, 232, TRACK_X - 6, 370, 'ground').setOrigin(0).setDepth(20).setTilePosition(0, 232);
+    this.add.rectangle(0, 232, TRACK_X - 6, 370, 0x06140f, 0.35).setOrigin(0).setDepth(20);
+    panel(this, 122, ROW_FREE, 200, 142, { radius: 20 }).setDepth(21);
+    label(this, 122, ROW_FREE - 14, 'Grátis', 24, COLORS.text, '700').setOrigin(0.5).setDepth(22);
+    label(this, 122, ROW_FREE + 18, 'para todos', 15, COLORS.sub, '400').setOrigin(0.5).setDepth(22);
+    panel(this, 122, ROW_PREM, 200, 142, { radius: 20, stroke: COLORS.gold, color: 0x2a2010 }).setDepth(21);
+    label(this, 122, ROW_PREM - 14, '🎫 Passe da Mata', 20, COLORS.goldText, '700').setOrigin(0.5).setDepth(22);
+    label(this, 122, ROW_PREM + 18, p.premium ? '✓ ativo' : '🔒 compre para liberar', 14, COLORS.sub, '400').setOrigin(0.5).setDepth(22);
+
+    // setas para rolar (no celular arrastar também funciona)
+    const step = COL_W * 4;
+    const arrow = (x: number, dir: number, txt: string) => {
+      const c = this.add.circle(x, 434, 26, COLORS.panel, 0.95).setStrokeStyle(2, COLORS.gold).setDepth(30);
+      label(this, x, 434, txt, 22, COLORS.goldText, '700').setOrigin(0.5).setDepth(31);
+      c.setInteractive({ useHandCursor: true }).on('pointerup', () => {
+        this.scrollX = Phaser.Math.Clamp(this.scrollX + dir * step, 0, this.maxScroll);
+        this.tweens.add({ targets: this.track, x: -this.scrollX, duration: 250, ease: 'cubic.out' });
+        sound.select();
+      });
+    };
+    arrow(TRACK_X + 6, -1, '‹');
+    arrow(W - 28, 1, '›');
+
+    // como ganhar XP
+    panel(this, W / 2 + 60, 650, 860, 56, { radius: 22 });
+    label(this, W / 2 + 60, 650, '⏱️ 1 XP por segundo vivo na partida    🎯 +100 XP por missão do dia    🏁 passe completo em ~7 h de jogo', 16, COLORS.text, '500').setOrigin(0.5);
 
     // arrastar / rodinha do mouse
     this.input.on('pointerdown', (ptr: Phaser.Input.Pointer) => {

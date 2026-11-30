@@ -115,7 +115,7 @@ export class TreeScene extends Phaser.Scene {
   private refreshIdle() {
     const rate = currentIdleRate();
     const pending = idlePending(rate);
-    this.idleText.setText(`${rate} 🪙/min · acumulado ${pending}${idleFull() ? ' (cheio!)' : ''}`);
+    this.idleText.setText(`${rate.toLocaleString('pt-BR')} 🪙/min · acumulado ${pending}${idleFull() ? ' (cheio!)' : ''}`);
     this.collectBtn.setEnabled(pending > 0);
   }
 }
