@@ -32,6 +32,7 @@ WASD ou setas para mover. O Saci ataca sozinho. A cada nível, escolha um poder 
 - 6 skins com rastro, aura e cores de efeito
 - Anúncios em modo de teste (`src/game/ads.ts`): reviver 1x por partida, dobrar ouro, intervalo com limite de 90 s
 - Pausa com ESC ou P
+- Diário: 3 missões por dia, prêmio por login seguido (7 dias) e desafio diário de 5 min (mesma lenda, regras e semente para todos; recorde local, ranking global depende do backend)
 
 ## Estrutura
 

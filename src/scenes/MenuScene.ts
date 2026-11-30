@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { hop } from '../art/anim';
 import { getSave, idlePending } from '../game/save';
 import { currentIdleRate } from '../game/tree';
+import { pendingRewards } from '../game/daily';
 import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
 import { sound } from '../audio/sound';
 
@@ -40,10 +41,17 @@ export class MenuScene extends Phaser.Scene {
 
     button(this, W / 2, 530, 300, 64, '▶  JOGAR', () => this.scene.start('Select'), { size: 28 });
     const pending = idlePending(currentIdleRate());
-    button(this, W / 2 - 115, 612, 220, 54, `🌳 Árvore${pending > 0 ? ` (+${pending})` : ''}`, () => this.scene.start('Tree'), {
+    button(this, W / 2 - 235, 612, 220, 54, `🌳 Árvore${pending > 0 ? ` (+${pending})` : ''}`, () => this.scene.start('Tree'), {
       color: 0xb07a2a, size: 20,
     });
-    button(this, W / 2 + 115, 612, 220, 54, '🛒 Loja', () => this.scene.start('Store'), { color: COLORS.purple, size: 20 });
+    const rewards = pendingRewards();
+    button(this, W / 2, 612, 220, 54, '📅 Diário', () => this.scene.start('Daily'), { color: COLORS.blue, size: 20 });
+    if (rewards > 0) {
+      const badge = this.add.circle(W / 2 + 100, 588, 15, COLORS.red).setStrokeStyle(2, 0xffffff).setDepth(5);
+      label(this, W / 2 + 100, 588, String(rewards), 16, '#ffffff', '700').setOrigin(0.5).setDepth(6);
+      this.tweens.add({ targets: badge, scale: 1.2, yoyo: true, repeat: -1, duration: 500 });
+    }
+    button(this, W / 2 + 235, 612, 220, 54, '🛒 Loja', () => this.scene.start('Store'), { color: COLORS.purple, size: 20 });
 
     cornerSoundToggles(this);
 

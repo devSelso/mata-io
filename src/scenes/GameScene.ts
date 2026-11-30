@@ -5,6 +5,7 @@ import { HEROES, heroById, type HeroDef } from '../game/heroes';
 import { addGold, getSave, recordWin } from '../game/save';
 import { maybeInterstitial, showRewarded } from '../game/ads';
 import { skinById, type SkinDef } from '../game/skins';
+import { CHALLENGE_TIME, challengeScore, recordChallenge, recordRun, shareText, todayChallenge, type ChallengeDef, type RunResult } from '../game/daily';
 import { applyTree } from '../game/tree';
 import { baseStats, fire, leaf, note, pulse, rollUpgrades, trap, whirl, type Stats, type Upgrade } from '../game/upgrades';
 import { button, COLORS, cornerSoundToggles, label, panel, Z, type Button } from '../ui/ui';
@@ -138,6 +139,12 @@ export class GameScene extends Phaser.Scene {
   private pauseUi: Phaser.GameObjects.GameObject[] | null = null;
   private goldBanked = false;
   private adReviveUsed = false;
+  private challenge: ChallengeDef | null = null;
+  private rng = new Phaser.Math.RandomDataGenerator();
+  private eliteKills = 0;
+  private enemySpeed = 1;
+  private spawnMult = 1;
+  private eliteAt = ELITE_TIME;
   private skin!: SkinDef;
   private trailFx: Emitter | null = null;
   private aura: Img | null = null;
@@ -157,24 +164,51 @@ export class GameScene extends Phaser.Scene {
     super('Game');
   }
 
+  init(data?: { challenge?: boolean }) {
+    this.challenge = data?.challenge ? todayChallenge() : null;
+  }
+
+  /** Recomeça no mesmo modo (normal ou desafio). */
+  private restartRun() {
+    this.scene.restart({ challenge: !!this.challenge });
+  }
+
+  private hasMod(m: string) {
+    return !!this.challenge?.mods.includes(m);
+  }
+
   create() {
     const save = getSave();
-    this.hero = save.heroes.includes(save.hero) ? heroById(save.hero) : HEROES[0];
+    const c = this.challenge;
+    this.hero = c ? heroById(c.hero) : save.heroes.includes(save.hero) ? heroById(save.hero) : HEROES[0];
     const h = this.hero;
+    // desafio: mesma semente para todos; partida normal: aleatória
+    this.rng = new Phaser.Math.RandomDataGenerator([c ? String(c.seed) : String(Math.random())]);
+    this.eliteKills = 0;
+    this.enemySpeed = this.hasMod('fast') ? 1.3 : 1;
+    this.spawnMult = this.hasMod('horde') ? 0.67 : 1;
+    this.eliteAt = c ? 180 : ELITE_TIME;
 
     this.stats = baseStats();
     this.stats.maxHp = h.hp;
     this.stats.speed = h.speed;
     this.stats.magnet *= h.magnetMult;
     this.stats.weapons[h.weapon] = 1;
-    applyTree(this.stats);
+    if (c) {
+      // desafio justo: sem bônus da Árvore-Mãe, com os modificadores do dia
+      if (this.hasMod('glass')) { this.stats.maxHp = Math.round(this.stats.maxHp / 2); this.stats.damageMult *= 2; }
+      if (this.hasMod('rich')) this.stats.goldMult *= 2;
+      if (this.hasMod('armed')) for (const k of h.kit) this.stats.weapons[k.id] = 2;
+    } else {
+      applyTree(this.stats);
+    }
     this.hp = this.stats.maxHp;
     this.xp = 0; this.xpNext = 5; this.level = 1; this.pendingLevels = 0;
     this.kills = 0; this.gold = 0;
     this.clock = 0; this.elapsed = 0; this.spawnAcc = 0; this.leafAcc = 0; this.pulseAcc = 0; this.trapAcc = 0; this.noteAcc = 0;
     this.whirlAngle = 0; this.animT = 0; this.lastRipple = 0; this.dirX = 1; this.dirY = 0; this.invulnUntil = 0;
     this.paused = false; this.over = false; this.boss = null; this.bossSpawned = false; this.eliteSpawned = false; this.nextElite = 0;
-    this.levelUpOpen = false; this.pauseUi = null; this.goldBanked = false; this.adReviveUsed = false; this.lastTrail = 0;
+    this.levelUpOpen = false; this.pauseUi = null; this.goldBanked = false; this.adReviveUsed = !!c; this.lastTrail = 0;
     this.skin = skinById(save.equipped[h.id], h.id);
     if (this.skin.price > 0 && !save.skins.includes(this.skin.id)) this.skin = skinById(undefined, h.id);
     this.orbs = []; this.traps = []; this.flames = []; this.segs = []; this.trail = [];
@@ -320,15 +354,19 @@ export class GameScene extends Phaser.Scene {
     this.updatePickups(dt);
 
     if (!this.bossSpawned) sound.music.setIntensity(this.elapsed < 45 ? 1 : 2);
-    if (!this.eliteSpawned && this.elapsed >= ELITE_TIME) {
+    if (!this.eliteSpawned && this.elapsed >= this.eliteAt) {
       this.eliteSpawned = true;
-      this.nextElite = ELITE_TIME + 120;
+      this.nextElite = this.eliteAt + 120;
       this.spawnElite(true);
     } else if (this.eliteSpawned && !this.bossSpawned && this.elapsed >= this.nextElite) {
       this.nextElite += 75;
       this.spawnElite(false);
     }
-    if (!this.bossSpawned && this.elapsed >= BOSS_TIME) this.spawnBoss();
+    if (this.challenge) {
+      if (this.elapsed >= CHALLENGE_TIME) this.endRun(true);
+    } else if (!this.bossSpawned && this.elapsed >= BOSS_TIME) {
+      this.spawnBoss();
+    }
     this.drawHud();
   }
 
@@ -429,6 +467,7 @@ export class GameScene extends Phaser.Scene {
     // começo mais tranquilo: o primeiro minuto é para aprender, depois aperta
     let interval = this.elapsed < 60 ? 950 - this.elapsed * 2 : Math.max(120, 830 - (this.elapsed - 60) * 1.5);
     if (this.bossSpawned) interval *= 2.5;
+    interval *= this.spawnMult;
     if (this.spawnAcc < interval) return;
     this.spawnAcc = 0;
     const batch = 1 + Math.floor(this.elapsed / 90);
@@ -442,14 +481,15 @@ export class GameScene extends Phaser.Scene {
   private pickKind(): EnemyKind {
     let table = WAVES[0][1];
     for (const [t, tb] of WAVES) if (this.elapsed >= t) table = tb;
-    let r = Math.random() * table.reduce((a, [, w]) => a + w, 0);
+    if (this.hasMod('night') && this.elapsed < 90 && this.rng.frac() < 0.5) return KINDS.morcego;
+    let r = this.rng.frac() * table.reduce((a, [, w]) => a + w, 0);
     for (const [k, w] of table) if ((r -= w) <= 0) return k;
     return table[0][0];
   }
 
   private ringPoint() {
-    const a = Math.random() * Math.PI * 2;
-    const d = Math.hypot(this.scale.width, this.scale.height) / 2 + 60 + Math.random() * 60;
+    const a = this.rng.frac() * Math.PI * 2;
+    const d = Math.hypot(this.scale.width, this.scale.height) / 2 + 60 + this.rng.frac() * 60;
     return {
       x: Phaser.Math.Clamp(this.player.x + Math.cos(a) * d, 20, WORLD - 20),
       y: Phaser.Math.Clamp(this.player.y + Math.sin(a) * d, 20, WORLD - 20),
@@ -538,6 +578,7 @@ export class GameScene extends Phaser.Scene {
     const x = e.x, y = e.y - e.kind.radius;
     const big = e.kind.boss || e.kind.elite;
     this.kills++;
+    if (e.kind.elite) this.eliteKills++;
     this.deathFx.emitParticleAt(x, y, big ? 40 : 6);
     sound.kill();
     if (e.kind.xp > 0) this.dropGem(x, y, e.kind.xp);
@@ -849,7 +890,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Decide para onde cada inimigo anda, conforme o tipo e o estado (encantado, confuso). */
   private steer(e: Enemy, tx: number, ty: number, d: number, charmed: boolean, mult: number) {
-    let speed = e.kind.speed;
+    let speed = e.kind.speed * this.enemySpeed;
     let lift = 0;
     if (charmed) {
       let t = e.charmTarget;
@@ -1169,7 +1210,7 @@ export class GameScene extends Phaser.Scene {
     this.player.setVelocity(0, 0);
 
     sound.levelUp();
-    const choices = rollUpgrades(this.stats, this.hero.kit);
+    const choices = rollUpgrades(this.stats, this.hero.kit, 3, () => this.rng.frac());
     const { width: W, height: H } = this.scale;
     const ui: Phaser.GameObjects.GameObject[] = [];
     const fix = <T extends Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.ScrollFactor & Phaser.GameObjects.Components.Depth>(o: T, d = 0) => {
@@ -1239,18 +1280,29 @@ export class GameScene extends Phaser.Scene {
     this.over = true;
     this.physics.pause();
     const total = this.bankGold();
-    const unlocked = win ? recordWin() : [];
     sound.music.stop();
     if (win) sound.victory(); else sound.defeat();
-    const extra = unlocked.length ? `   ·   Nova lenda: ${unlocked.map((id) => heroById(id).name).join(', ')}!` : '';
-    this.runPanel(win ? 'win' : 'lose', `Ouro guardado: ${total}${extra}`);
-    this.input.keyboard?.once('keydown-R', () => this.scene.restart());
+    if (this.challenge) {
+      const score = challengeScore(this.runResult());
+      const best = recordChallenge(score);
+      this.runPanel(win ? 'win' : 'lose', `🏅 ${score.toLocaleString('pt-BR')} pontos${best ? '  ·  Novo recorde do dia!' : ''}`);
+    } else {
+      const unlocked = win ? recordWin() : [];
+      const extra = unlocked.length ? `   ·   Nova lenda: ${unlocked.map((id) => heroById(id).name).join(', ')}!` : '';
+      this.runPanel(win ? 'win' : 'lose', `Ouro guardado: ${total}${extra}`);
+    }
+    this.input.keyboard?.once('keydown-R', () => this.restartRun());
   }
 
-  /** Guarda o ouro da partida uma única vez (morte, vitória ou saída pela pausa). */
+  private runResult(): RunResult {
+    return { kills: this.kills, gold: this.gold, seconds: this.elapsed, level: this.level, elites: this.eliteKills };
+  }
+
+  /** Guarda o ouro e o progresso das missões uma única vez (morte, vitória ou saída pela pausa). */
   private bankGold() {
     if (this.goldBanked) return getSave().gold;
     this.goldBanked = true;
+    recordRun(this.runResult());
     return addGold(this.gold);
   }
 
@@ -1281,7 +1333,7 @@ export class GameScene extends Phaser.Scene {
       return o.setScrollFactor(0).setDepth(D + d);
     };
     const stroke = kind === 'win' ? COLORS.gold : kind === 'lose' ? COLORS.red : COLORS.stroke;
-    const title = kind === 'win' ? 'A Mata está salva!' : kind === 'lose' ? `${this.hero.name} caiu...` : 'Pausado';
+    const title = kind === 'win' ? (this.challenge ? 'Desafio concluído!' : 'A Mata está salva!') : kind === 'lose' ? `${this.hero.name} caiu...` : 'Pausado';
     const titleColor = kind === 'win' ? COLORS.goldText : kind === 'lose' ? '#ff7a8a' : COLORS.text;
 
     fixed(this.add.rectangle(0, 0, W, H, 0x04100b, 0.75).setOrigin(0), 0);
@@ -1314,8 +1366,18 @@ export class GameScene extends Phaser.Scene {
     if (kind === 'pause') {
       buttons.push(button(this, W / 2, H / 2 + 100, 300, 58, '▶  Continuar', () => this.closePause(), { ...opts, size: 24 }));
     } else {
-      const canDouble = this.gold > 0;
-      buttons.push(button(this, canDouble ? W / 2 - 115 : W / 2, H / 2 + 100, 280, 58, '↻  Jogar de novo', () => go(() => this.scene.restart()), { ...opts, size: 24 }));
+      const canDouble = this.gold > 0 && !this.challenge;
+      const side = canDouble || !!this.challenge;
+      buttons.push(button(this, side ? W / 2 - 115 : W / 2, H / 2 + 100, 280, 58, '↻  Jogar de novo', () => go(() => this.restartRun()), { ...opts, size: 24 }));
+      if (this.challenge) {
+        const score = challengeScore(this.runResult());
+        const share: Button = button(this, W / 2 + 165, H / 2 + 100, 250, 58, '📤 Compartilhar', async () => {
+          const text = shareText(score, this.runResult(), this.hero.name);
+          try { await navigator.clipboard.writeText(text); share.setText('✓ Copiado!'); } catch { share.setText('Não deu para copiar'); }
+          sound.select();
+        }, { ...opts, color: COLORS.blue, size: 20 });
+        buttons.push(share);
+      }
       if (canDouble) {
         const dbl: Button = button(this, W / 2 + 165, H / 2 + 100, 250, 58, `🎬 Dobrar ouro (+${this.gold})`, async () => {
           dbl.setEnabled(false);
@@ -1330,7 +1392,7 @@ export class GameScene extends Phaser.Scene {
     }
     const row = H / 2 + 172;
     if (kind === 'pause') {
-      buttons.push(button(this, W / 2 - 235, row, 150, 50, '↻ Recomeçar', () => go(() => this.scene.restart()), { ...opts, color: COLORS.blue, size: 18 }));
+      buttons.push(button(this, W / 2 - 235, row, 150, 50, '↻ Recomeçar', () => go(() => this.restartRun()), { ...opts, color: COLORS.blue, size: 18 }));
     }
     const x0 = kind === 'pause' ? W / 2 - 75 : W / 2 - 150;
     buttons.push(button(this, x0, row, 160, 50, '🌳 Árvore', () => leave('Tree'), { ...opts, color: 0xb07a2a, size: 18 }));
@@ -1376,7 +1438,7 @@ export class GameScene extends Phaser.Scene {
     this.hudHp.setText(`${Math.ceil(this.hp)} / ${this.stats.maxHp}`);
 
     g.fillStyle(dark, 0.85).fillRoundedRect(W / 2 - 78, 42, 156, 44, 22);
-    this.hudTime.setText(this.elapsed < BOSS_TIME ? this.fmtTime(this.elapsed) : 'CHEFE!');
+    this.hudTime.setText(this.challenge ? `🏆 ${this.fmtTime(Math.max(0, CHALLENGE_TIME - this.elapsed))}` : this.elapsed < BOSS_TIME ? this.fmtTime(this.elapsed) : 'CHEFE!');
 
     g.fillStyle(dark, 0.85).fillRoundedRect(W - 310, 42, 140, 44, 22).fillRoundedRect(W - 160, 42, 140, 44, 22);
     this.hudKills.setText(`💀 ${this.kills}`);

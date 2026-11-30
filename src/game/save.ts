@@ -1,4 +1,5 @@
 // Save local provisório (localStorage). Depois vira save na nuvem (Supabase).
+import type { DailyState } from './daily';
 const KEY = 'ldm_save_v1';
 const OLD_GOLD_KEY = 'ldm_gold';
 export const IDLE_CAP_MS = 8 * 60 * 60 * 1000; // 8 horas
@@ -15,6 +16,7 @@ export interface SaveData {
   skins: string[]; // skins compradas
   equipped: Record<string, string>; // skin em uso por lenda
   lastAd: number; // quando o último anúncio terminou (limite de frequência)
+  daily?: DailyState; // missões, login seguido e desafio do dia
 }
 
 let cache: SaveData | null = null;
@@ -156,5 +158,10 @@ export function equipSkin(hero: string, id: string) {
 
 export function markAd() {
   getSave().lastAd = Date.now();
+  persist();
+}
+
+/** Grava o save depois de mudanças feitas direto no objeto (ex.: estado diário). */
+export function saveNow() {
   persist();
 }

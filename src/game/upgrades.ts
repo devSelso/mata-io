@@ -71,14 +71,14 @@ export const ATTRIBUTE_UPGRADES: Upgrade[] = [
 export interface KitEntry { id: WeaponId; icon: string; name: string; desc: string }
 
 /** Sorteia 3 opções entre as armas do kit da lenda e os atributos; armas que ela já tem aparecem mais. */
-export function rollUpgrades(s: Stats, kit: KitEntry[], n = 3): Upgrade[] {
+export function rollUpgrades(s: Stats, kit: KitEntry[], n = 3, rand: () => number = Math.random): Upgrade[] {
   const weapons = kit.map((k) => weaponUp(k.id, k.icon, k.name, k.desc));
   const pool = [...weapons, ...ATTRIBUTE_UPGRADES].filter((u) => u.can(s));
   const owned = (u: Upgrade) => (u.id in s.weapons && s.weapons[u.id as WeaponId] > 0 ? 2 : 1);
   const picked: Upgrade[] = [];
   while (picked.length < n && pool.length > 0) {
     const total = pool.reduce((a, u) => a + owned(u), 0);
-    let r = Math.random() * total;
+    let r = rand() * total;
     const i = pool.findIndex((u) => (r -= owned(u)) < 0);
     picked.push(pool.splice(i < 0 ? 0 : i, 1)[0]);
   }
