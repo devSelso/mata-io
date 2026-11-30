@@ -185,8 +185,7 @@ export class GameScene extends Phaser.Scene {
       this.eliteSpawned = true;
       this.nextElite = Infinity;
       this.stats.weapons[h.weapon] = 5;
-      this.stats.weapons.leaf = 5;
-      this.stats.weapons.pulse = 5;
+      for (const k of h.kit) this.stats.weapons[k.id] = 5;
       Object.assign(this.stats, { damageMult: 4, maxHp: 400 });
       this.hp = this.stats.maxHp;
     }
@@ -711,7 +710,7 @@ export class GameScene extends Phaser.Scene {
         pulseR = p.radius;
         pulseDmg = p.damage * mult;
         sound.pulse();
-        this.ring(px, cy, p.radius, 0xaef3ff);
+        this.ring(px, cy, p.radius, this.hero.pulseColor);
       }
     }
 
@@ -989,7 +988,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private fireLeaf(x: number, y: number, angle: number, speed: number, dmg: number, pierce: number) {
-    const s = this.leaves.get(x, y, 'leaf') as Spr | null;
+    const s = this.leaves.get(x, y, this.hero.projTex) as Spr | null;
     if (!s) return;
     s.enableBody(true, x, y, true, true);
     s.setDepth(Z.vignette - 6).setRotation(angle);
@@ -1170,7 +1169,7 @@ export class GameScene extends Phaser.Scene {
     this.player.setVelocity(0, 0);
 
     sound.levelUp();
-    const choices = rollUpgrades(this.stats);
+    const choices = rollUpgrades(this.stats, this.hero.kit);
     const { width: W, height: H } = this.scale;
     const ui: Phaser.GameObjects.GameObject[] = [];
     const fix = <T extends Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.ScrollFactor & Phaser.GameObjects.Components.Depth>(o: T, d = 0) => {

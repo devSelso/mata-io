@@ -149,6 +149,32 @@ export function buildArt2(scene: Phaser.Scene) {
     shape(c, () => { c.moveTo(16, 6); c.quadraticCurveTo(24, 8, 25, 15); c.quadraticCurveTo(22, 11, 16, 12); }, '#ff7cc2', 2);
   });
 
+  // projéteis próprios de cada lenda
+  tex(scene, 'smokeball', 30, 30, (c) => {
+    c.fillStyle = rad(c, 15, 15, 15, 'rgba(240,240,240,0.95)', 'rgba(200,200,210,0)');
+    c.beginPath(); c.arc(15, 15, 15, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.9)';
+    for (const [x, y, r] of [[11, 13, 6], [18, 12, 5], [15, 18, 6]]) { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
+  });
+
+  tex(scene, 'bubble', 28, 28, (c) => {
+    c.fillStyle = rad(c, 14, 14, 14, 'rgba(120,240,255,0.25)', 'rgba(60,200,255,0.55)');
+    c.beginPath(); c.arc(14, 14, 12, 0, TAU); c.fill();
+    c.strokeStyle = 'rgba(200,250,255,0.95)'; c.lineWidth = 2;
+    c.beginPath(); c.arc(14, 14, 12, 0, TAU); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.9)';
+    c.beginPath(); c.ellipse(10, 9, 3.5, 2.2, -0.6, 0, TAU); c.fill();
+  });
+
+  tex(scene, 'fireball', 34, 34, (c) => {
+    const g = c.createRadialGradient(17, 17, 0, 17, 17, 17);
+    g.addColorStop(0, 'rgba(255,255,220,1)');
+    g.addColorStop(0.35, 'rgba(255,200,60,1)');
+    g.addColorStop(0.7, 'rgba(255,90,20,0.8)');
+    g.addColorStop(1, 'rgba(200,30,10,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(17, 17, 17, 0, TAU); c.fill();
+  });
+
   tex(scene, 'heart', 30, 28, (c) => {
     c.fillStyle = rad(c, 15, 14, 15, 'rgba(255,90,110,0.5)', 'rgba(255,90,110,0)');
     c.beginPath(); c.arc(15, 14, 15, 0, TAU); c.fill();

@@ -48,13 +48,8 @@ const weaponUp = (id: WeaponId, icon: string, name: string, desc: string): Upgra
   apply: (s) => { s.weapons[id]++; },
 });
 
-export const UPGRADES: Upgrade[] = [
-  weaponUp('whirl', '🌪️', 'Redemoinho', '+1 redemoinho girando ao seu redor e mais dano'),
-  weaponUp('leaf', '🍃', 'Folhas Afiadas', 'Dispara folhas no inimigo mais próximo'),
-  weaponUp('pulse', '🎵', 'Assobio do Saci', 'Um assobio que fere tudo em volta'),
-  weaponUp('trap', '👣', 'Pegadas Trocadas', 'Pegadas que explodem e confundem quem pisa'),
-  weaponUp('note', '🎶', 'Canto da Iara', 'Notas que encantam: o inimigo passa a lutar do seu lado'),
-  weaponUp('fire', '🔥', 'Rastro de Fogo', 'Deixa chamas por onde você passa'),
+/** Atributos valem para todas as lendas; armas vêm só do kit da lenda em jogo. */
+export const ATTRIBUTE_UPGRADES: Upgrade[] = [
   {
     id: 'speed', icon: '💨', name: 'Pé Ligeiro', tag: () => 'ATRIBUTO', desc: '+10% de velocidade',
     can: (s) => s.speed < 330, apply: (s) => { s.speed *= 1.1; },
@@ -73,9 +68,12 @@ export const UPGRADES: Upgrade[] = [
   },
 ];
 
-/** Sorteia 3 opções; armas que o herói já tem aparecem com mais frequência. */
-export function rollUpgrades(s: Stats, n = 3): Upgrade[] {
-  const pool = UPGRADES.filter((u) => u.can(s));
+export interface KitEntry { id: WeaponId; icon: string; name: string; desc: string }
+
+/** Sorteia 3 opções entre as armas do kit da lenda e os atributos; armas que ela já tem aparecem mais. */
+export function rollUpgrades(s: Stats, kit: KitEntry[], n = 3): Upgrade[] {
+  const weapons = kit.map((k) => weaponUp(k.id, k.icon, k.name, k.desc));
+  const pool = [...weapons, ...ATTRIBUTE_UPGRADES].filter((u) => u.can(s));
   const owned = (u: Upgrade) => (u.id in s.weapons && s.weapons[u.id as WeaponId] > 0 ? 2 : 1);
   const picked: Upgrade[] = [];
   while (picked.length < n && pool.length > 0) {

@@ -71,5 +71,7 @@ export function skinsOf(hero: string) {
 }
 
 export function skinById(id: string | undefined, hero: string): SkinDef {
-  return SKINS.find((s) => s.id === id && s.hero === hero) ?? skinsOf(hero)[0] ?? SKINS[0];
+  // lenda sem skins cadastradas: visual padrão (a textura tem o mesmo nome da lenda)
+  const classic: SkinDef = { id: hero, hero, name: 'Clássico', desc: '', rarity: 'Clássica', price: 0, tex: hero, fx: {} };
+  return SKINS.find((s) => s.id === id && s.hero === hero) ?? skinsOf(hero)[0] ?? classic;
 }
