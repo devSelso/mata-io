@@ -6,6 +6,14 @@ import { BootScene } from './scenes/BootScene';
 import { MenuScene } from './scenes/MenuScene';
 import { GameScene } from './scenes/GameScene';
 import { TreeScene } from './scenes/TreeScene';
+import { sound } from './audio/sound';
+
+if (import.meta.env.DEV) (window as unknown as { __sound: typeof sound }).__sound = sound; // inspeção em testes
+
+// o navegador só toca som depois da primeira interação
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) {
+  window.addEventListener(ev, () => sound.unlock(), { capture: true });
+}
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -14,6 +22,7 @@ new Phaser.Game({
   height: 720,
   backgroundColor: '#0b1a14',
   antialias: true,
+  audio: { noAudio: true }, // usamos nosso próprio sintetizador (src/audio/sound.ts)
   // ?bg = só para testes automatizados: continua rodando com a aba escondida
   ...(new URLSearchParams(location.search).has('bg') ? { disableVisibilityChange: true, fps: { forceSetTimeOut: true, target: 60 } } : {}),
   scale: {

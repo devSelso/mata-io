@@ -3,7 +3,8 @@ import { hop } from '../art/anim';
 import { addGold } from '../game/save';
 import { applyTree } from '../game/tree';
 import { baseStats, leaf, pulse, rollUpgrades, whirl, type Stats, type Upgrade } from '../game/upgrades';
-import { button, COLORS, label, panel, Z, type Button } from '../ui/ui';
+import { button, COLORS, label, panel, soundToggles, Z, type Button } from '../ui/ui';
+import { sound } from '../audio/sound';
 
 interface EnemyKind {
   key: string;
@@ -134,6 +135,15 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.overlap(this.leaves, this.enemies, (l, e) => this.onLeafHit(l as unknown as Spr, e as unknown as Enemy));
 
     this.createFx();
+    sound.music.play('game');
+    sound.music.setIntensity(1);
+    const refreshToggles = soundToggles(this, 46, this.scale.height - 40, { fixed: true, depth: Z.hud + 2 });
+    this.input.keyboard!.on('keydown-M', () => {
+      const on = !(sound.musicOn || sound.sfxOn);
+      sound.setMusic(on);
+      sound.setSfx(on);
+      refreshToggles();
+    });
     this.createHud();
   }
 
@@ -189,6 +199,7 @@ export class GameScene extends Phaser.Scene {
     this.updatePickups(dt);
     this.updateLeaves(dt * 1000);
 
+    if (!this.bossSpawned) sound.music.setIntensity(this.elapsed < 45 ? 1 : 2);
     if (!this.bossSpawned && this.elapsed >= BOSS_TIME) this.spawnBoss();
     this.drawHud();
   }
@@ -281,6 +292,8 @@ export class GameScene extends Phaser.Scene {
     const p = this.ringPoint();
     this.boss = this.spawnEnemy(KINDS.cuca, p.x, p.y);
     this.banner('A CUCA CORROMPIDA APARECEU!', '#ff6b8a');
+    sound.boss();
+    sound.music.play('boss');
     this.cameras.main.shake(500, 0.006);
   }
 
@@ -296,6 +309,7 @@ export class GameScene extends Phaser.Scene {
     e.flashUntil = this.clock + 80;
     const cy = e.y - e.kind.radius;
     this.hitFx.emitParticleAt(e.x, cy, 2);
+    sound.hit();
     this.showDamage(e.x, cy - e.kind.radius, dmg);
     if (e.hp <= 0) this.killEnemy(e);
   }
@@ -315,6 +329,7 @@ export class GameScene extends Phaser.Scene {
     const x = e.x, y = e.y - e.kind.radius;
     this.kills++;
     this.deathFx.emitParticleAt(x, y, e.kind.boss ? 40 : 6);
+    sound.kill();
     if (e.kind.xp > 0) this.dropGem(x, y, e.kind.xp);
     if (Math.random() < 0.06 * this.stats.goldMult) this.dropCoin(x, y);
     e.disableBody(true, true);
@@ -329,6 +344,7 @@ export class GameScene extends Phaser.Scene {
   private onPlayerHit(e: Enemy) {
     if (!e.active || this.over || this.paused || this.clock < this.invulnUntil) return;
     this.hp -= e.kind.damage;
+    sound.hurt();
     this.invulnUntil = this.clock + 600;
     this.cameras.main.shake(90, 0.004);
     this.cameras.main.flash(80, 120, 0, 20);
@@ -338,6 +354,7 @@ export class GameScene extends Phaser.Scene {
       this.hp = this.stats.maxHp * 0.5;
       this.invulnUntil = this.clock + 2000;
       this.banner('SEGUNDA CHANCE!', '#ffd45c');
+      sound.revive();
       this.cameras.main.flash(400, 255, 230, 140);
       for (const obj of this.enemies.getChildren()) {
         const en = obj as Enemy;
@@ -378,6 +395,7 @@ export class GameScene extends Phaser.Scene {
         this.pulseAcc = 0;
         pulseR = p.radius;
         pulseDmg = p.damage * mult;
+        sound.pulse();
         const ring = this.add.circle(px, cy, p.radius, 0xaef3ff, 0.12).setStrokeStyle(6, 0xaef3ff, 0.9)
           .setBlendMode(Phaser.BlendModes.ADD).setDepth(Z.vignette - 5).setScale(0.15);
         this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 420, ease: 'cubic.out', onComplete: () => ring.destroy() });
@@ -434,6 +452,7 @@ export class GameScene extends Phaser.Scene {
         const target = this.nearestEnemy(px, py, 620);
         if (target) {
           this.leafAcc = 0;
+          sound.leaf();
           const base = Math.atan2(target.y - target.kind.radius - cy, target.x - px);
           for (let i = 0; i < l.count; i++) {
             this.fireLeaf(px, cy, base + (i - (l.count - 1) / 2) * 0.2, l.speed, l.damage * mult, l.pierce);
@@ -526,8 +545,8 @@ export class GameScene extends Phaser.Scene {
         }
       }
     };
-    step(this.gems.getChildren(), (g) => this.gainXp(g.getData('xp') * this.stats.xpMult));
-    step(this.coins.getChildren(), () => { this.gold++; });
+    step(this.gems.getChildren(), (g) => { sound.gem(); this.gainXp(g.getData('xp') * this.stats.xpMult); });
+    step(this.coins.getChildren(), () => { sound.coin(); this.gold++; });
   }
 
   private gainXp(n: number) {
@@ -548,6 +567,7 @@ export class GameScene extends Phaser.Scene {
     this.physics.pause();
     this.player.setVelocity(0, 0);
 
+    sound.levelUp();
     const choices = rollUpgrades(this.stats);
     const { width: W, height: H } = this.scale;
     const ui: Phaser.GameObjects.GameObject[] = [];
@@ -563,6 +583,7 @@ export class GameScene extends Phaser.Scene {
 
     const choose = (u: Upgrade) => {
       this.input.keyboard?.off('keydown', onKey);
+      sound.select();
       ui.forEach((o) => o.destroy());
       u.apply(this.stats);
       if (u.id === 'hp') this.hp = this.stats.maxHp;
@@ -615,6 +636,8 @@ export class GameScene extends Phaser.Scene {
     this.over = true;
     this.physics.pause();
     const total = addGold(this.gold);
+    sound.music.stop();
+    if (win) sound.victory(); else sound.defeat();
     const { width: W, height: H } = this.scale;
     const D = Z.overlay;
     const fixed = <T extends Phaser.GameObjects.Components.ScrollFactor & Phaser.GameObjects.Components.Depth>(o: T, d = 1) => o.setScrollFactor(0).setDepth(D + d);

@@ -1,7 +1,8 @@
 import * as Phaser from 'phaser';
 import { collectIdle, getSave, idleFull, idlePending, setTreeLevel, spendGold, treeLevel } from '../game/save';
 import { currentIdleRate, TREE, treeCost, type TreeUpgrade } from '../game/tree';
-import { button, COLORS, forestBackdrop, label, panel, type Button } from '../ui/ui';
+import { button, COLORS, forestBackdrop, label, panel, soundToggles, type Button } from '../ui/ui';
+import { sound } from '../audio/sound';
 
 const COLS = 3;
 const CARD_W = 205;
@@ -26,9 +27,11 @@ export class TreeScene extends Phaser.Scene {
     this.cards = [];
     this.buttons = [];
     forestBackdrop(this);
+    sound.music.play('menu');
 
     // topo
     button(this, 110, 46, 160, 48, '← Menu', () => this.scene.start('Menu'), { color: COLORS.gray, size: 20 });
+    soundToggles(this, 230, 46);
     label(this, W / 2 - 40, 46, 'Árvore-Mãe', 44, COLORS.goldText, '700').setOrigin(0.5);
     panel(this, W - 120, 46, 190, 50, { radius: 25 });
     this.goldText = label(this, W - 120, 46, '', 24, COLORS.goldText).setOrigin(0.5);
@@ -92,6 +95,7 @@ export class TreeScene extends Phaser.Scene {
     const lv = treeLevel(u.id);
     if (lv >= u.max || !spendGold(treeCost(u, lv))) return;
     setTreeLevel(u.id, lv + 1);
+    sound.buy();
     this.sparkle.explode(26, x, y);
     this.cameras.main.flash(120, 255, 230, 140);
     this.refresh();
@@ -101,6 +105,7 @@ export class TreeScene extends Phaser.Scene {
   private collect() {
     const n = collectIdle(currentIdleRate());
     if (n <= 0) return;
+    sound.collect();
     this.sparkle.explode(40, 300, 250);
     const t = label(this, 300, 200, `+${n} 🪙`, 40, COLORS.goldText, '700').setOrigin(0.5);
     this.tweens.add({ targets: t, y: 140, alpha: 0, duration: 1100, onComplete: () => t.destroy() });

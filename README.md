@@ -26,11 +26,13 @@ WASD ou setas para mover. O Saci ataca sozinho. A cada nível, escolha um poder 
 - XP, níveis, ouro salvo no navegador
 - Árvore-Mãe: 9 upgrades permanentes comprados com ouro e produção idle (máx 8 h)
 - Arte vetorial gerada por código, Saci pulando numa perna só, partículas e números de dano
+- Som 100% sintetizado (Web Audio): efeitos e música procedural em ritmo de baião (zabumba, triângulo, sanfona); tecla M liga/desliga tudo
 
 ## Estrutura
 
 - `src/art/art.ts`: toda a arte (Canvas 2D); `src/art/anim.ts`: pulo do Saci
 - `src/ui/ui.ts`: fonte, cores, botões e painéis
+- `src/audio/sound.ts`: efeitos sonoros e música procedural
 - `src/scenes/BootScene.ts`: carrega a fonte e gera a arte
 - `src/scenes/MenuScene.ts`: menu
 - `src/scenes/GameScene.ts`: partida, armas, inimigos, HUD, telas

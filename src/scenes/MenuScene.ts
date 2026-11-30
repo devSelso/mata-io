@@ -2,7 +2,8 @@ import * as Phaser from 'phaser';
 import { hop } from '../art/anim';
 import { getSave, idlePending } from '../game/save';
 import { currentIdleRate } from '../game/tree';
-import { button, COLORS, forestBackdrop, label, panel } from '../ui/ui';
+import { button, COLORS, forestBackdrop, label, panel, soundToggles } from '../ui/ui';
+import { sound } from '../audio/sound';
 
 export class MenuScene extends Phaser.Scene {
   private saci!: Phaser.GameObjects.Image;
@@ -17,6 +18,7 @@ export class MenuScene extends Phaser.Scene {
   create() {
     const { width: W, height: H } = this.scale;
     forestBackdrop(this);
+    sound.music.play('menu');
 
     // moldura de mata nas bordas
     const decor: [string, number, number, number][] = [
@@ -25,7 +27,6 @@ export class MenuScene extends Phaser.Scene {
       ['fern', 60, 300, 1.3], ['mushroom', 1230, 380, 1.2],
     ];
     decor.forEach(([k, x, y, s]) => this.add.image(x, y, k).setScale(s).setOrigin(0.5, 0.85));
-
     label(this, W / 2, 128, 'LENDAS DA MATA', 92, COLORS.goldText, '700').setOrigin(0.5).setShadow(0, 6, 'rgba(0,0,0,0.6)', 0, false, true);
     label(this, W / 2, 200, 'As lendas despertaram para defender a floresta', 24, COLORS.sub, '400').setOrigin(0.5);
 
@@ -42,6 +43,8 @@ export class MenuScene extends Phaser.Scene {
     button(this, W / 2, 620, 300, 56, `🌳  Árvore-Mãe${pending > 0 ? `  (+${pending})` : ''}`, () => this.scene.start('Tree'), {
       color: 0xb07a2a, size: 22,
     });
+
+    soundToggles(this, 50, 46);
 
     // ouro
     panel(this, W - 120, 46, 190, 50, { radius: 25 });

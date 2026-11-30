@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { sound } from '../audio/sound';
 
 export const FONT = 'Fredoka, system-ui, sans-serif';
 
@@ -77,12 +78,12 @@ export function button(
   if (o.depth !== undefined) objs.forEach((ob, i) => ob.setDepth(o.depth! + i * 0.01));
 
   bg.setInteractive({ useHandCursor: true })
-    .on('pointerover', () => enabled && bg.setFillStyle(lighten(color, 25)))
+    .on('pointerover', () => { if (enabled) { bg.setFillStyle(lighten(color, 25)); sound.hover(); } })
     .on('pointerout', () => { bg.setFillStyle(enabled ? color : COLORS.gray); bg.y = y; txt.y = y; })
     .on('pointerdown', () => { if (enabled) { bg.y = y + 3; txt.y = y + 3; } })
     .on('pointerup', () => {
       bg.y = y; txt.y = y;
-      if (enabled) onClick();
+      if (enabled) { sound.select(); onClick(); }
     });
 
   return {
@@ -96,6 +97,29 @@ export function button(
     setText(s: string) { txt.setText(s); },
     destroy() { objs.forEach((ob) => ob.destroy()); },
   };
+}
+
+/** Dois botões redondos: música e efeitos (ficam apagados quando desligados). */
+export function soundToggles(scene: Phaser.Scene, x: number, y: number, o: { fixed?: boolean; depth?: number } = {}) {
+  const make = (cx: number, icon: string, get: () => boolean, set: (on: boolean) => void) => {
+    const bg = scene.add.circle(cx, y, 22, COLORS.panel, 0.94).setStrokeStyle(2, COLORS.stroke);
+    const t = label(scene, cx, y, icon, 20).setOrigin(0.5);
+    const slash = scene.add.rectangle(cx, y, 34, 4, COLORS.red).setRotation(-0.8);
+    const refresh = () => { t.setAlpha(get() ? 1 : 0.45); slash.setVisible(!get()); };
+    refresh();
+    for (const ob of [bg, t, slash]) {
+      if (o.fixed) ob.setScrollFactor(0);
+      if (o.depth !== undefined) ob.setDepth(o.depth + (ob === bg ? 0 : 1));
+    }
+    bg.setInteractive({ useHandCursor: true })
+      .on('pointerover', () => bg.setStrokeStyle(2, COLORS.gold))
+      .on('pointerout', () => bg.setStrokeStyle(2, COLORS.stroke))
+      .on('pointerup', () => { set(!get()); refresh(); sound.select(); });
+    return refresh;
+  };
+  const r1 = make(x, '🎵', () => sound.musicOn, (on) => sound.setMusic(on));
+  const r2 = make(x + 54, '🔊', () => sound.sfxOn, (on) => sound.setSfx(on));
+  return () => { r1(); r2(); };
 }
 
 /** Fundo de cena: chão da mata + vinheta. */
