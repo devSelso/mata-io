@@ -24,7 +24,9 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 alter table public.profiles enable row level security;
+drop policy if exists "perfis são públicos" on public.profiles;
 create policy "perfis são públicos" on public.profiles for select using (true);
+drop policy if exists "editar o próprio perfil" on public.profiles;
 create policy "editar o próprio perfil" on public.profiles for update using (auth.uid() = id);
 
 -- cria o perfil sozinho no cadastro, com o apelido escolhido
@@ -53,8 +55,11 @@ create table if not exists public.saves (
   updated_at timestamptz not null default now()
 );
 alter table public.saves enable row level security;
+drop policy if exists "ler o próprio save" on public.saves;
 create policy "ler o próprio save" on public.saves for select using (auth.uid() = user_id);
+drop policy if exists "criar o próprio save" on public.saves;
 create policy "criar o próprio save" on public.saves for insert with check (auth.uid() = user_id);
+drop policy if exists "atualizar o próprio save" on public.saves;
 create policy "atualizar o próprio save" on public.saves for update using (auth.uid() = user_id);
 
 -- ---------------------------------------------------------------- amigos
@@ -67,9 +72,13 @@ create table if not exists public.friendships (
   check (requester <> addressee)
 );
 alter table public.friendships enable row level security;
+drop policy if exists "ver minhas amizades" on public.friendships;
 create policy "ver minhas amizades" on public.friendships for select using (auth.uid() in (requester, addressee));
+drop policy if exists "pedir amizade" on public.friendships;
 create policy "pedir amizade" on public.friendships for insert with check (auth.uid() = requester and status = 'pending');
+drop policy if exists "aceitar pedido recebido" on public.friendships;
 create policy "aceitar pedido recebido" on public.friendships for update using (auth.uid() = addressee) with check (status = 'accepted');
+drop policy if exists "desfazer amizade" on public.friendships;
 create policy "desfazer amizade" on public.friendships for delete using (auth.uid() in (requester, addressee));
 
 -- ids dos meus amigos (aceitos)
@@ -94,6 +103,7 @@ create table if not exists public.scores (
   primary key (user_id, board, period)
 );
 alter table public.scores enable row level security;
+drop policy if exists "rankings são públicos" on public.scores;
 create policy "rankings são públicos" on public.scores for select using (true);
 create index if not exists scores_top on public.scores (board, period, score desc);
 
@@ -136,9 +146,12 @@ create table if not exists public.friend_challenges (
   created_at timestamptz not null default now()
 );
 alter table public.friend_challenges enable row level security;
+drop policy if exists "ver desafios meus" on public.friend_challenges;
 create policy "ver desafios meus" on public.friend_challenges for select using (auth.uid() in (from_user, to_user));
+drop policy if exists "desafiar só amigos" on public.friend_challenges;
 create policy "desafiar só amigos" on public.friend_challenges for insert
   with check (auth.uid() = from_user and to_user in (select public.my_friend_ids()));
+drop policy if exists "marcar como visto" on public.friend_challenges;
 create policy "marcar como visto" on public.friend_challenges for update using (auth.uid() = to_user);
 
 -- ATENÇÃO: o navegador ainda envia pontuação e save. Antes de lançar com prêmios ou compras reais,
