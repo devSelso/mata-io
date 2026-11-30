@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { collectIdle, getSave, idleFull, idlePending, setTreeLevel, spendGold, treeLevel } from '../game/save';
 import { currentIdleRate, TREE, treeCost, type TreeUpgrade } from '../game/tree';
-import { button, COLORS, forestBackdrop, label, panel, soundToggles, type Button } from '../ui/ui';
+import { button, COLORS, forestBackdrop, label, panel, cornerSoundToggles, type Button } from '../ui/ui';
 import { sound } from '../audio/sound';
 
 const COLS = 3;
@@ -31,7 +31,7 @@ export class TreeScene extends Phaser.Scene {
 
     // topo
     button(this, 110, 46, 160, 48, '← Menu', () => this.scene.start('Menu'), { color: COLORS.gray, size: 20 });
-    soundToggles(this, 230, 46);
+    cornerSoundToggles(this);
     label(this, W / 2 - 40, 46, 'Árvore-Mãe', 44, COLORS.goldText, '700').setOrigin(0.5);
     panel(this, W - 120, 46, 190, 50, { radius: 25 });
     this.goldText = label(this, W - 120, 46, '', 24, COLORS.goldText).setOrigin(0.5);
@@ -42,10 +42,10 @@ export class TreeScene extends Phaser.Scene {
     label(this, 300, 120, 'Fortaleça as lendas entre as partidas', 18, COLORS.sub, '400').setOrigin(0.5);
 
     // produção idle
-    panel(this, 300, 650, 470, 96, { radius: 20 });
-    label(this, 90, 626, '🌱 Produção da árvore', 20, COLORS.text).setOrigin(0, 0.5);
-    this.idleText = label(this, 90, 664, '', 17, COLORS.sub, '400').setOrigin(0, 0.5);
-    this.collectBtn = button(this, 448, 650, 140, 48, 'Coletar', () => this.collect(), { color: 0xb07a2a, size: 20 });
+    panel(this, 345, 650, 420, 96, { radius: 20 });
+    label(this, 150, 626, '🌱 Produção (até 8 h)', 20, COLORS.text).setOrigin(0, 0.5);
+    this.idleText = label(this, 150, 664, '', 17, COLORS.sub, '400').setOrigin(0, 0.5);
+    this.collectBtn = button(this, 480, 650, 120, 48, 'Coletar', () => this.collect(), { color: 0xb07a2a, size: 20 });
 
     this.sparkle = this.add.particles(0, 0, 'spark', {
       speed: { min: 80, max: 260 }, lifespan: 600, scale: { start: 1.4, end: 0 }, alpha: { start: 1, end: 0 },
@@ -115,7 +115,7 @@ export class TreeScene extends Phaser.Scene {
   private refreshIdle() {
     const rate = currentIdleRate();
     const pending = idlePending(rate);
-    this.idleText.setText(`${rate} ouro/min · acumulado: ${pending}${idleFull() ? ' (cheio!)' : ''} · máx 8 h`);
+    this.idleText.setText(`${rate} 🪙/min · acumulado ${pending}${idleFull() ? ' (cheio!)' : ''}`);
     this.collectBtn.setEnabled(pending > 0);
   }
 }

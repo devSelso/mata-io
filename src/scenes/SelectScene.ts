@@ -3,7 +3,7 @@ import { hop } from '../art/anim';
 import { sound } from '../audio/sound';
 import { HEROES, unlockText, type HeroDef } from '../game/heroes';
 import { getSave, selectHero, spendGold, unlockHero } from '../game/save';
-import { button, COLORS, forestBackdrop, label, panel, soundToggles } from '../ui/ui';
+import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
 
 interface Portrait { hero: HeroDef; img: Phaser.GameObjects.Image; segs: Phaser.GameObjects.Image[]; x: number; y: number }
 
@@ -23,7 +23,7 @@ export class SelectScene extends Phaser.Scene {
     sound.music.play('menu');
 
     button(this, 110, 46, 160, 48, '← Menu', () => this.scene.start('Menu'), { color: COLORS.gray, size: 20 });
-    soundToggles(this, 230, 46);
+    cornerSoundToggles(this);
     label(this, W / 2, 46, 'Escolha sua lenda', 40, COLORS.goldText, '700').setOrigin(0.5);
     panel(this, W - 120, 46, 190, 50, { radius: 25 });
     label(this, W - 120, 46, `🪙 ${save.gold}`, 24, COLORS.goldText).setOrigin(0.5);

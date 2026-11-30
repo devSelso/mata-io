@@ -10,9 +10,36 @@ export interface SaveData {
   heroes: string[]; // lendas desbloqueadas
   hero: string; // lenda escolhida
   wins: number;
+  seeds: number; // Sementes de Ouro (moeda premium)
+  purchases: string[]; // compras únicas já feitas (ex.: pacote inicial)
 }
 
 let cache: SaveData | null = null;
+
+export function addSeeds(n: number) {
+  const s = getSave();
+  s.seeds += Math.max(0, Math.floor(n));
+  persist();
+  return s.seeds;
+}
+
+export function spendSeeds(n: number) {
+  const s = getSave();
+  if (s.seeds < n) return false;
+  s.seeds -= n;
+  persist();
+  return true;
+}
+
+export function hasPurchase(id: string) {
+  return getSave().purchases.includes(id);
+}
+
+export function recordPurchase(id: string) {
+  const s = getSave();
+  if (!s.purchases.includes(id)) s.purchases.push(id);
+  persist();
+}
 
 export function getSave(): SaveData {
   if (cache) return cache;
@@ -21,13 +48,15 @@ export function getSave(): SaveData {
     if (raw) cache = JSON.parse(raw) as SaveData;
   } catch { /* save corrompido: começa do zero */ }
   if (!cache) {
-    cache = { gold: Number(localStorage.getItem(OLD_GOLD_KEY) ?? 0) || 0, tree: {}, lastIdle: Date.now(), heroes: [], hero: 'saci', wins: 0 };
+    cache = { gold: Number(localStorage.getItem(OLD_GOLD_KEY) ?? 0) || 0, tree: {}, lastIdle: Date.now(), heroes: [], hero: 'saci', wins: 0, seeds: 0, purchases: [] };
   }
   // campos novos em saves antigos
   cache.heroes ??= [];
   for (const h of ['saci', 'curupira']) if (!cache.heroes.includes(h)) cache.heroes.push(h);
   cache.hero ??= 'saci';
   cache.wins ??= 0;
+  cache.seeds ??= 0;
+  cache.purchases ??= [];
   persist();
   return cache;
 }

@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { hop } from '../art/anim';
 import { getSave, idlePending } from '../game/save';
 import { currentIdleRate } from '../game/tree';
-import { button, COLORS, forestBackdrop, label, panel, soundToggles } from '../ui/ui';
+import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
 import { sound } from '../audio/sound';
 
 export class MenuScene extends Phaser.Scene {
@@ -22,7 +22,7 @@ export class MenuScene extends Phaser.Scene {
 
     // moldura de mata nas bordas
     const decor: [string, number, number, number][] = [
-      ['bush', 90, 640, 1.6], ['bush2', 240, 690, 1.3], ['fern', 380, 700, 1.4], ['bush', 1190, 650, 1.7],
+      ['bush2', 260, 690, 1.3], ['fern', 380, 700, 1.4], ['bush', 1190, 650, 1.7],
       ['bush2', 1040, 700, 1.3], ['mushroom', 960, 660, 1.4], ['rock', 120, 120, 1.3], ['bush2', 1180, 110, 1.4],
       ['fern', 60, 300, 1.3], ['mushroom', 1230, 380, 1.2],
     ];
@@ -38,15 +38,18 @@ export class MenuScene extends Phaser.Scene {
       scale: { start: 0.25, end: 0.9 }, alpha: { start: 0.45, end: 0 },
     });
 
-    button(this, W / 2, 540, 300, 64, '▶  JOGAR', () => this.scene.start('Select'), { size: 28 });
+    button(this, W / 2, 530, 300, 64, '▶  JOGAR', () => this.scene.start('Select'), { size: 28 });
     const pending = idlePending(currentIdleRate());
-    button(this, W / 2, 620, 300, 56, `🌳  Árvore-Mãe${pending > 0 ? `  (+${pending})` : ''}`, () => this.scene.start('Tree'), {
-      color: 0xb07a2a, size: 22,
+    button(this, W / 2 - 115, 612, 220, 54, `🌳 Árvore${pending > 0 ? ` (+${pending})` : ''}`, () => this.scene.start('Tree'), {
+      color: 0xb07a2a, size: 20,
     });
+    button(this, W / 2 + 115, 612, 220, 54, '🛒 Loja', () => this.scene.start('Store'), { color: COLORS.purple, size: 20 });
 
-    soundToggles(this, 50, 46);
+    cornerSoundToggles(this);
 
-    // ouro
+    // moedas
+    panel(this, W - 330, 46, 190, 50, { radius: 25 });
+    label(this, W - 330, 46, `🌰 ${getSave().seeds}`, 24, '#ffe9b0').setOrigin(0.5);
     panel(this, W - 120, 46, 190, 50, { radius: 25 });
     label(this, W - 120, 46, `🪙 ${getSave().gold}`, 24, COLORS.goldText).setOrigin(0.5);
 

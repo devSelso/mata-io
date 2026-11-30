@@ -5,7 +5,7 @@ import { HEROES, heroById, type HeroDef } from '../game/heroes';
 import { addGold, getSave, recordWin } from '../game/save';
 import { applyTree } from '../game/tree';
 import { baseStats, fire, leaf, note, pulse, rollUpgrades, trap, whirl, type Stats, type Upgrade } from '../game/upgrades';
-import { button, COLORS, label, panel, soundToggles, Z, type Button } from '../ui/ui';
+import { button, COLORS, cornerSoundToggles, label, panel, Z, type Button } from '../ui/ui';
 
 type Move = 'chase' | 'zigzag' | 'hop' | 'ranged' | 'charge';
 
@@ -131,6 +131,9 @@ export class GameScene extends Phaser.Scene {
   private over = false;
   private boss: Enemy | null = null;
   private bossSpawned = false;
+  private levelUpOpen = false;
+  private pauseUi: Phaser.GameObjects.GameObject[] | null = null;
+  private goldBanked = false;
   private eliteSpawned = false;
   private nextElite = 0;
 
@@ -163,6 +166,7 @@ export class GameScene extends Phaser.Scene {
     this.clock = 0; this.elapsed = 0; this.spawnAcc = 0; this.leafAcc = 0; this.pulseAcc = 0; this.trapAcc = 0; this.noteAcc = 0;
     this.whirlAngle = 0; this.animT = 0; this.lastRipple = 0; this.dirX = 1; this.dirY = 0; this.invulnUntil = 0;
     this.paused = false; this.over = false; this.boss = null; this.bossSpawned = false; this.eliteSpawned = false; this.nextElite = 0;
+    this.levelUpOpen = false; this.pauseUi = null; this.goldBanked = false;
     this.orbs = []; this.traps = []; this.flames = []; this.segs = []; this.trail = [];
     this.dmgTexts = []; this.dmgIdx = 0; this.lastDmgText = 0;
 
@@ -215,7 +219,9 @@ export class GameScene extends Phaser.Scene {
     this.createFx();
     sound.music.play('game');
     sound.music.setIntensity(1);
-    const refreshToggles = soundToggles(this, 46, this.scale.height - 40, { fixed: true, depth: Z.hud + 2 });
+    const refreshToggles = cornerSoundToggles(this, { fixed: true, depth: Z.hud + 2 });
+    this.input.keyboard!.on('keydown-ESC', () => this.togglePause());
+    this.input.keyboard!.on('keydown-P', () => this.togglePause());
     this.input.keyboard!.on('keydown-M', () => {
       const on = !(sound.musicOn || sound.sfxOn);
       sound.setMusic(on);
@@ -620,10 +626,21 @@ export class GameScene extends Phaser.Scene {
     const flameDmg = fl.damage * mult;
     const fired: Trap[] = [];
 
+    // grade espacial para separar inimigos (evita todos no mesmo ponto)
+    const CELL = 48;
+    const grid = new Map<number, Enemy[]>();
+    const cellKey = (x: number, y: number) => ((x / CELL) | 0) * 4096 + ((y / CELL) | 0);
     for (const obj of this.enemies.getChildren()) {
       const e = obj as Enemy;
       if (!e.active) continue;
-      const ex = e.x, ey = e.y - e.kind.radius;
+      const k = cellKey(e.x, e.y);
+      const list = grid.get(k);
+      if (list) list.push(e); else grid.set(k, [e]);
+    }
+
+    for (const obj of this.enemies.getChildren()) {
+      const e = obj as Enemy;
+      if (!e.active) continue;
       const dx = px - e.x, dy = py - e.y;
       const d = Math.hypot(dx, dy) || 1;
 
@@ -635,6 +652,35 @@ export class GameScene extends Phaser.Scene {
 
       const charmed = this.clock < e.charmedUntil;
       this.steer(e, dx / d, dy / d, d, charmed, mult);
+
+      if (!e.kind.boss) {
+        let sx = 0, sy = 0;
+        const gx = (e.x / CELL) | 0, gy = (e.y / CELL) | 0;
+        for (let ox = -1; ox <= 1; ox++) {
+          for (let oy = -1; oy <= 1; oy++) {
+            const list = grid.get((gx + ox) * 4096 + gy + oy);
+            if (!list) continue;
+            for (const o of list) {
+              if (o === e) continue;
+              const ddx = e.x - o.x, ddy = e.y - o.y;
+              const min = (e.kind.radius + o.kind.radius) * 0.85;
+              const d2 = ddx * ddx + ddy * ddy;
+              if (d2 < min * min && d2 > 0.01) {
+                const dist = Math.sqrt(d2);
+                const f = (min - dist) / dist;
+                sx += ddx * f; sy += ddy * f;
+              } else if (d2 <= 0.01) {
+                sx += Math.random() - 0.5; sy += Math.random() - 0.5;
+              }
+            }
+          }
+        }
+        // ficam em roda em volta do herói, sem entrar no centro dele
+        const ring = e.kind.radius * 0.6 + 8; // ainda encosta no corpo (causa dano), mas não se amontoa
+        if (d < ring && !charmed) { sx -= (dx / d) * (ring - d); sy -= (dy / d) * (ring - d); }
+        if (sx || sy) e.setPosition(e.x + sx * 0.35, e.y + sy * 0.35);
+      }
+      const ex = e.x, ey = e.y - e.kind.radius;
 
       if (!charmed) {
         if (orbPos.length && this.clock - e.lastWhirl > 350) {
@@ -1013,6 +1059,7 @@ export class GameScene extends Phaser.Scene {
   // ---------------------------------------------------------------- escolha de upgrade
 
   private openLevelUp() {
+    this.levelUpOpen = true;
     this.paused = true;
     this.physics.pause();
     this.player.setVelocity(0, 0);
@@ -1041,6 +1088,7 @@ export class GameScene extends Phaser.Scene {
       if (this.pendingLevels > 0) {
         this.openLevelUp();
       } else {
+        this.levelUpOpen = false;
         this.paused = false;
         this.physics.resume();
       }
@@ -1083,20 +1131,58 @@ export class GameScene extends Phaser.Scene {
 
   private endRun(win: boolean) {
     if (this.over) return;
+    if (this.pauseUi) this.closePause();
     this.over = true;
     this.physics.pause();
-    const total = addGold(this.gold);
+    const total = this.bankGold();
     const unlocked = win ? recordWin() : [];
     sound.music.stop();
     if (win) sound.victory(); else sound.defeat();
+    const extra = unlocked.length ? `   ·   Nova lenda: ${unlocked.map((id) => heroById(id).name).join(', ')}!` : '';
+    this.runPanel(win ? 'win' : 'lose', `Ouro guardado: ${total}${extra}`);
+    this.input.keyboard?.once('keydown-R', () => this.scene.restart());
+  }
+
+  /** Guarda o ouro da partida uma única vez (morte, vitória ou saída pela pausa). */
+  private bankGold() {
+    if (this.goldBanked) return getSave().gold;
+    this.goldBanked = true;
+    return addGold(this.gold);
+  }
+
+  private togglePause() {
+    if (this.over || this.levelUpOpen) return;
+    if (this.pauseUi) { this.closePause(); return; }
+    this.paused = true;
+    this.physics.pause();
+    this.player.setVelocity(0, 0);
+    sound.select();
+    this.pauseUi = this.runPanel('pause', `Ouro nesta partida: +${this.gold} (guardado se você sair)`);
+  }
+
+  private closePause() {
+    this.pauseUi?.forEach((o) => o.destroy());
+    this.pauseUi = null;
+    this.paused = false;
+    this.physics.resume();
+  }
+
+  /** Painel de pausa / fim de partida: mesmo layout, botões conforme o caso. */
+  private runPanel(kind: 'pause' | 'win' | 'lose', goldLine: string): Phaser.GameObjects.GameObject[] {
     const { width: W, height: H } = this.scale;
     const D = Z.overlay;
-    const fixed = <T extends Phaser.GameObjects.Components.ScrollFactor & Phaser.GameObjects.Components.Depth>(o: T, d = 1) => o.setScrollFactor(0).setDepth(D + d);
+    const ui: Phaser.GameObjects.GameObject[] = [];
+    const fixed = <T extends Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.ScrollFactor & Phaser.GameObjects.Components.Depth>(o: T, d = 1) => {
+      ui.push(o);
+      return o.setScrollFactor(0).setDepth(D + d);
+    };
+    const stroke = kind === 'win' ? COLORS.gold : kind === 'lose' ? COLORS.red : COLORS.stroke;
+    const title = kind === 'win' ? 'A Mata está salva!' : kind === 'lose' ? `${this.hero.name} caiu...` : 'Pausado';
+    const titleColor = kind === 'win' ? COLORS.goldText : kind === 'lose' ? '#ff7a8a' : COLORS.text;
 
     fixed(this.add.rectangle(0, 0, W, H, 0x04100b, 0.75).setOrigin(0), 0);
-    fixed(panel(this, W / 2, H / 2, 640, 440, { radius: 28, stroke: win ? COLORS.gold : COLORS.red }));
-    const title = win ? 'A Mata está salva!' : `${this.hero.name} caiu...`;
-    fixed(label(this, W / 2, H / 2 - 170, title, 50, win ? COLORS.goldText : '#ff7a8a', '700').setOrigin(0.5), 2);
+    fixed(panel(this, W / 2, H / 2, 660, 440, { radius: 28, stroke }));
+    fixed(label(this, W / 2, H / 2 - 170, title, 50, titleColor, '700').setOrigin(0.5), 2);
 
     const stat = (x: number, icon: string, value: string, name: string) => {
       fixed(label(this, x, H / 2 - 92, icon, 30).setOrigin(0.5), 2);
@@ -1107,19 +1193,30 @@ export class GameScene extends Phaser.Scene {
     stat(W / 2 - 70, '⭐', String(this.level), 'nível');
     stat(W / 2 + 70, '💀', String(this.kills), 'abates');
     stat(W / 2 + 210, '🪙', `+${this.gold}`, 'ouro');
-
-    const extra = unlocked.length ? `   ·   Nova lenda: ${unlocked.map((id) => heroById(id).name).join(', ')}!` : '';
-    fixed(label(this, W / 2, H / 2 + 30, `Ouro guardado: ${total}${extra}`, 22, COLORS.goldText).setOrigin(0.5), 2);
+    fixed(label(this, W / 2, H / 2 + 30, goldLine, 20, COLORS.goldText).setOrigin(0.5), 2);
 
     const opts = { fixed: true, depth: D + 3 };
+    const leave = (scene: string) => { this.bankGold(); sound.music.stop(); this.scene.start(scene); };
     const buttons: Button[] = [];
-    buttons.push(button(this, W / 2, H / 2 + 100, 300, 58, '↻  Jogar de novo', () => this.scene.restart(), { ...opts, size: 24 }));
-    buttons.push(button(this, W / 2 - 150, H / 2 + 172, 200, 50, '🌳 Árvore-Mãe', () => this.scene.start('Tree'), { ...opts, color: 0xb07a2a, size: 19 }));
-    buttons.push(button(this, W / 2 + 50, H / 2 + 172, 180, 50, '🧙 Lendas', () => this.scene.start('Select'), { ...opts, color: COLORS.purple, size: 19 }));
-    buttons.push(button(this, W / 2 + 210, H / 2 + 172, 120, 50, 'Menu', () => this.scene.start('Menu'), { ...opts, color: COLORS.gray, size: 19 }));
-    buttons.forEach((b) => b.setEnabled(false));
-    this.time.delayedCall(600, () => buttons.forEach((b) => b.setEnabled(true)));
-    this.input.keyboard?.once('keydown-R', () => this.scene.restart());
+    if (kind === 'pause') {
+      buttons.push(button(this, W / 2, H / 2 + 100, 300, 58, '▶  Continuar', () => this.closePause(), { ...opts, size: 24 }));
+    } else {
+      buttons.push(button(this, W / 2, H / 2 + 100, 300, 58, '↻  Jogar de novo', () => this.scene.restart(), { ...opts, size: 24 }));
+    }
+    const row = H / 2 + 172;
+    if (kind === 'pause') {
+      buttons.push(button(this, W / 2 - 235, row, 150, 50, '↻ Recomeçar', () => { this.bankGold(); this.scene.restart(); }, { ...opts, color: COLORS.blue, size: 18 }));
+    }
+    const x0 = kind === 'pause' ? W / 2 - 75 : W / 2 - 150;
+    buttons.push(button(this, x0, row, 160, 50, '🌳 Árvore', () => leave('Tree'), { ...opts, color: 0xb07a2a, size: 18 }));
+    buttons.push(button(this, x0 + 170, row, 160, 50, '🧙 Lendas', () => leave('Select'), { ...opts, color: COLORS.purple, size: 18 }));
+    buttons.push(button(this, x0 + 310, row, 110, 50, 'Menu', () => leave('Menu'), { ...opts, color: COLORS.gray, size: 18 }));
+    buttons.forEach((b) => ui.push(...b.objects));
+    if (kind !== 'pause') {
+      buttons.forEach((b) => b.setEnabled(false));
+      this.time.delayedCall(600, () => buttons.forEach((b) => b.setEnabled(true)));
+    }
+    return ui;
   }
 
   // ---------------------------------------------------------------- HUD

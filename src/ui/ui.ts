@@ -122,6 +122,11 @@ export function soundToggles(scene: Phaser.Scene, x: number, y: number, o: { fix
   return () => { r1(); r2(); };
 }
 
+/** Música e efeitos sempre no mesmo lugar: canto inferior esquerdo, em todas as telas. */
+export function cornerSoundToggles(scene: Phaser.Scene, o: { fixed?: boolean; depth?: number } = {}) {
+  return soundToggles(scene, 46, scene.scale.height - 40, { depth: Z.hud + 2, ...o });
+}
+
 /** Fundo de cena: chão da mata + vinheta. */
 export function forestBackdrop(scene: Phaser.Scene) {
   const { width: W, height: H } = scene.scale;
