@@ -65,7 +65,7 @@ function rollMissions(key: string): Mission[] {
     target: p.targets[Math.min(i, 2)],
     progress: 0,
     claimed: false,
-    gold: [80, 130, 200][i],
+    gold: [30, 50, 80][i],
     seeds: 0, // diamante só vem de compra
   }));
 }
@@ -73,8 +73,8 @@ function rollMissions(key: string): Mission[] {
 // ------------------------------------------------------------ login seguido
 
 export const LOGIN_REWARDS: { gold: number; seeds: number }[] = [
-  { gold: 50, seeds: 0 }, { gold: 80, seeds: 0 }, { gold: 100, seeds: 0 }, { gold: 120, seeds: 0 },
-  { gold: 150, seeds: 0 }, { gold: 200, seeds: 0 }, { gold: 500, seeds: 0 },
+  { gold: 20, seeds: 0 }, { gold: 30, seeds: 0 }, { gold: 40, seeds: 0 }, { gold: 50, seeds: 0 },
+  { gold: 60, seeds: 0 }, { gold: 80, seeds: 0 }, { gold: 150, seeds: 0 },
 ];
 
 // ------------------------------------------------------------ desafio diário
@@ -165,7 +165,7 @@ export function claimMission(i: number) {
   const m = daily().missions[i];
   if (!m || m.claimed || m.progress < m.target) return false;
   m.claimed = true;
-  addPassXp(150);
+  addPassXp(100);
   addGold(m.gold);
   addSeeds(m.seeds);
   saveNow();

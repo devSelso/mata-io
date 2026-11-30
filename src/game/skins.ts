@@ -110,3 +110,15 @@ export function skinById(id: string | undefined, hero: string): SkinDef {
 }
 
 export const CURRENCY_ICON: Record<SkinCurrency, string> = { free: '', gold: '🪙', diamond: '💎', pass: '🎫' };
+
+/**
+ * Preço das skins de moeda: a 1ª sai com ~30 min de jogo e cada nova fica 1,8× mais cara
+ * (500, 900, 1.600, 2.900, 5.250, 9.450...).
+ */
+export function goldSkinPrice(ownedGoldSkins: number) {
+  return Math.round((500 * Math.pow(1.8, ownedGoldSkins)) / 50) * 50;
+}
+
+export function ownedGoldSkins(owned: string[]) {
+  return SKINS.filter((s) => s.currency === 'gold' && owned.includes(s.id)).length;
+}

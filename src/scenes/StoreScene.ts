@@ -2,8 +2,8 @@ import * as Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { checkout, PAYMENTS_MODE, type PayMethod } from '../game/payments';
 import { addSkin, equipSkin, getSave, spendGold, spendSeeds } from '../game/save';
-import { CURRENCY_ICON, RARITY_COLOR, SKINS, type SkinDef } from '../game/skins';
-import { heroById } from '../game/heroes';
+import { CURRENCY_ICON, goldSkinPrice, ownedGoldSkins, RARITY_COLOR, SKINS, type SkinDef } from '../game/skins';
+import { HEROES } from '../game/heroes';
 import { brl, buyWithSeeds, deliver, GOLD_TRADES, LEGENDS, NOADS, owned, priceLabel, SEED, SEED_PACKS, STARTER, type Product } from '../game/store';
 import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel, Z, type Button } from '../ui/ui';
 
@@ -21,6 +21,7 @@ export class StoreScene extends Phaser.Scene {
   private tab: 'coins' | 'skins' = 'coins';
   private tabButtons: Button[] = [];
   private portraits: Phaser.GameObjects.Image[] = [];
+  private skinHero = getSave().hero;
 
   constructor() {
     super('Store');
@@ -93,9 +94,20 @@ export class StoreScene extends Phaser.Scene {
   // ------------------------------------------------------------ aba Skins
 
   private skinsTab() {
-    const list = SKINS.filter((s) => s.currency !== 'free');
-    list.forEach((s, i) => this.skinCard(s, 140 + (i % 5) * 250, 200 + Math.floor(i / 5) * 172));
-    this.add2(label(this, this.scale.width / 2, 100, '🪙 skins simples com moedas  ·  💎 skins com efeitos  ·  🎫 exclusivas do Passe da Mata', 15, COLORS.sub, '400').setOrigin(0.5));
+    const W = this.scale.width;
+    // 1º escolhe a lenda, depois aparecem só as skins dela
+    HEROES.forEach((h, i) => {
+      const x = W / 2 + (i - 1.5) * 200;
+      const sel = h.id === this.skinHero;
+      const b = this.add2(this.add.rectangle(x, 116, 186, 54, sel ? COLORS.panelHi : COLORS.panel).setRounded(18)
+        .setStrokeStyle(sel ? 4 : 2, sel ? h.color : COLORS.stroke));
+      this.add2(this.add.image(x - 62, 136, h.tex).setOrigin(0.5, 0.95).setScale(h.anim === 'snake' ? 0.55 : 0.45));
+      this.add2(label(this, x + 14, 116, h.name, 20, sel ? COLORS.text : COLORS.sub, '700').setOrigin(0.5));
+      b.setInteractive({ useHandCursor: true }).on('pointerup', () => { this.skinHero = h.id; sound.select(); this.refresh(); });
+    });
+    const list = SKINS.filter((s) => s.hero === this.skinHero && s.currency !== 'free');
+    list.forEach((s, i) => this.skinCard(s, 230 + (i % 3) * 410, 290 + Math.floor(i / 3) * 236));
+    this.add2(label(this, W / 2, 166, '🪙 skins simples (cada uma fica mais cara)  ·  💎 skins com efeitos  ·  🎫 exclusivas do Passe', 15, COLORS.sub, '400').setOrigin(0.5));
   }
 
   private skinCard(s: SkinDef, x: number, y: number) {
@@ -103,30 +115,31 @@ export class StoreScene extends Phaser.Scene {
     const has = save.skins.includes(s.id);
     const using = save.equipped[s.hero] === s.id;
     const rc = RARITY_COLOR[s.rarity];
-    const w = 236, h = 162;
-    this.add2(panel(this, x, y, w, h, { radius: 20, stroke: rc }));
-    const px = x - 62, py = y + 20;
+    const price = s.currency === 'gold' ? goldSkinPrice(ownedGoldSkins(save.skins)) : s.price;
+    const w = 390, h = 216;
+    this.add2(panel(this, x, y, w, h, { radius: 24, stroke: rc }));
+    const px = x - 112, py = y + 10;
     if (s.fx.aura !== undefined) {
-      this.add2(this.add.image(px, py - 26, 'aura').setTint(s.fx.aura).setBlendMode(Phaser.BlendModes.ADD).setScale(0.75));
+      this.add2(this.add.image(px, py - 30, 'aura').setTint(s.fx.aura).setBlendMode(Phaser.BlendModes.ADD).setScale(1));
     } else {
-      this.add2(this.add.circle(px, py - 26, 42, rc, 0.15));
+      this.add2(this.add.circle(px, py - 30, 58, rc, 0.15));
     }
     if (s.fx.trailKey) {
-      this.add2(this.add.particles(px, py - 10, s.fx.trailKey, {
-        frequency: 160, lifespan: 800, speedX: { min: -25, max: 25 }, speedY: { min: -35, max: -10 },
-        scale: { start: 0.55, end: 0 }, alpha: { start: 0.9, end: 0 }, tint: s.fx.trailTint ?? 0xffffff,
+      this.add2(this.add.particles(px, py - 6, s.fx.trailKey, {
+        frequency: 140, lifespan: 900, speedX: { min: -30, max: 30 }, speedY: { min: -40, max: -10 },
+        scale: { start: 0.7, end: 0 }, alpha: { start: 0.9, end: 0 }, tint: s.fx.trailTint ?? 0xffffff,
         blendMode: s.fx.trailKey === 'confetti' || s.fx.trailKey === 'leaf' ? 'NORMAL' : 'ADD',
       }));
     }
-    const img = this.add2(this.add.image(px, py + 14, s.tex).setOrigin(0.5, 0.95).setScale(s.hero === 'boitata' ? 1.2 : 1));
-    img.setData('y0', py + 14);
+    const img = this.add2(this.add.image(px, py + 30, s.tex).setOrigin(0.5, 0.95).setScale(s.hero === 'boitata' ? 1.7 : 1.4));
+    img.setData('y0', py + 30);
     this.portraits.push(img);
 
-    const tx = x - 14;
-    this.add2(this.add.rectangle(tx + 46, y - 60, 92, 22, rc).setRounded(11));
-    this.add2(label(this, tx + 46, y - 60, s.rarity.toUpperCase(), 12, '#ffffff', '700').setOrigin(0.5));
-    this.add2(label(this, tx, y - 30, s.name, 16, COLORS.text, '700').setOrigin(0, 0.5).setWordWrapWidth(120));
-    this.add2(label(this, tx, y + 4, heroById(s.hero).name, 13, COLORS.sub, '500').setOrigin(0, 0.5));
+    const tx = x - 30;
+    this.add2(this.add.rectangle(tx + 50, y - 78, 100, 26, rc).setRounded(13));
+    this.add2(label(this, tx + 50, y - 78, s.rarity.toUpperCase(), 13, '#ffffff', '700').setOrigin(0.5));
+    this.add2(label(this, tx, y - 42, s.name, 21, COLORS.text, '700').setOrigin(0, 0.5).setWordWrapWidth(200));
+    this.add2(label(this, tx, y - 4, s.desc, 14, COLORS.sub, '400').setOrigin(0, 0.5).setWordWrapWidth(200));
 
     let text: string;
     let enabled: boolean;
@@ -134,22 +147,22 @@ export class StoreScene extends Phaser.Scene {
       text = using ? '✓ Em uso' : 'Equipar';
       enabled = !using;
     } else if (s.currency === 'pass') {
-      text = '🎫 Passe';
+      text = '🎫 Ver Passe';
       enabled = true;
     } else {
-      text = `${CURRENCY_ICON[s.currency]} ${s.price}`;
-      enabled = s.currency === 'gold' ? save.gold >= s.price : save.seeds >= s.price;
+      text = `${CURRENCY_ICON[s.currency]} ${price.toLocaleString('pt-BR')}`;
+      enabled = s.currency === 'gold' ? save.gold >= price : save.seeds >= price;
     }
-    const b = button(this, tx + 52, y + 48, 108, 38, text, () => {
+    const b = button(this, tx + 95, y + 66, 190, 44, text, () => {
       if (has) { equipSkin(s.hero, s.id); this.refresh(); return; }
       if (s.currency === 'pass') { this.scene.start('Pass'); return; }
-      const paid = s.currency === 'gold' ? spendGold(s.price) : spendSeeds(s.price);
+      const paid = s.currency === 'gold' ? spendGold(price) : spendSeeds(price);
       if (!paid) return;
       addSkin(s.id);
       equipSkin(s.hero, s.id);
       this.refresh();
       this.celebrate(x, y, `${s.name} é sua!`);
-    }, { color: has ? COLORS.blue : s.currency === 'gold' ? 0xb07a2a : s.currency === 'pass' ? COLORS.purple : 0x2a8fd6, size: 15 });
+    }, { color: has ? COLORS.blue : s.currency === 'gold' ? 0xb07a2a : s.currency === 'pass' ? COLORS.purple : 0x2a8fd6, size: 18 });
     b.setEnabled(enabled);
     this.buttons.push(b);
   }

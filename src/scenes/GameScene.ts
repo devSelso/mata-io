@@ -641,7 +641,7 @@ export class GameScene extends Phaser.Scene {
     this.deathFx.emitParticleAt(x, y, big ? 40 : 6);
     sound.kill();
     if (e.kind.xp > 0) this.dropGem(x, y, e.kind.xp);
-    if (Math.random() < 0.06 * this.stats.goldMult) this.dropCoin(x, y);
+    if (Math.random() < 0.03 * this.stats.goldMult) this.dropCoin(x, y);
     if (Math.random() < 0.008) this.dropHeart(x, y);
     for (let i = 0; i < (e.kind.gold ?? 0); i++) this.dropCoin(x + Phaser.Math.Between(-70, 70), y + Phaser.Math.Between(-70, 70));
     e.disableBody(true, true);
@@ -1362,6 +1362,7 @@ export class GameScene extends Phaser.Scene {
   private bankGold() {
     if (this.goldBanked) return getSave().gold;
     this.goldBanked = true;
+    this.gold += Math.floor(this.elapsed / 4); // pagamento pelo tempo sobrevivido: 1 moeda a cada 4 s
     recordRun(this.runResult());
     this.passXp = runPassXp(this.runResult());
     addPassXp(this.passXp);

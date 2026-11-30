@@ -5,20 +5,20 @@ import type { Product } from './store';
  * Passe de batalha (temporada).
  * - Trilha grátis: coisas simples (moedas e uma skin simples).
  * - Passe da Mata (R$ 19,90): diamantes, skins de diamante e 2 skins exclusivas.
- * XP do passe vem de jogar (tempo, abates, nível) e de missões diárias.
+ * XP do passe: 1 XP por segundo vivo numa partida + 100 por missão. Zera em ~7 h (7 dias × 1 h).
  */
 
 export const SEASON = { id: 's1', name: 'Temporada 1 · Mata em Chamas', ends: '2026-12-31' };
 export const TIERS = 30;
-export const XP_PER_TIER = 500;
+export const XP_PER_TIER = 840; // 30 níveis × 840 = 25.200 XP = 7 horas de partida (1 XP por segundo)
 
 export type Reward = { kind: 'gold'; amount: number } | { kind: 'diamond'; amount: number } | { kind: 'skin'; skin: string; name: string };
 
 /** Recompensa da trilha grátis por nível (1..30). */
 export function freeReward(tier: number): Reward {
   if (tier === 15) return { kind: 'skin', skin: 'saci_azul', name: 'Gorro Azul' };
-  if (tier === 30) return { kind: 'gold', amount: 1000 };
-  return { kind: 'gold', amount: tier % 5 === 0 ? 200 : 60 };
+  if (tier === 30) return { kind: 'gold', amount: 300 };
+  return { kind: 'gold', amount: tier % 5 === 0 ? 60 : 20 };
 }
 
 /** Recompensa do Passe da Mata por nível (1..30). */
@@ -30,7 +30,7 @@ export function premiumReward(tier: number): Reward {
     case 20: return { kind: 'skin', skin: 'curupira_azul', name: 'Chama Azul' };
     case 30: return { kind: 'skin', skin: 'boitata_azul', name: 'Boitatá Fogo Azul' };
     default:
-      return tier % 5 === 0 ? { kind: 'diamond', amount: 40 } : tier % 2 === 0 ? { kind: 'gold', amount: 250 } : { kind: 'diamond', amount: 10 };
+      return tier % 5 === 0 ? { kind: 'diamond', amount: 40 } : tier % 2 === 0 ? { kind: 'gold', amount: 120 } : { kind: 'diamond', amount: 10 };
   }
 }
 
@@ -78,8 +78,8 @@ export function addPassXp(n: number) {
 }
 
 /** XP do passe ganho numa partida. */
-export function runPassXp(r: { seconds: number; kills: number; level: number }) {
-  return Math.floor(r.seconds + r.kills * 0.3 + r.level * 5);
+export function runPassXp(r: { seconds: number }) {
+  return Math.floor(r.seconds); // só tempo jogado: 1 XP por segundo vivo
 }
 
 export function unlockPremium() {
