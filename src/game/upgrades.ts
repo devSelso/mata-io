@@ -16,7 +16,7 @@ export const MAX_WEAPON_LEVEL = 5;
 
 export function baseStats(): Stats {
   return {
-    maxHp: 100, speed: 210, magnet: 110, damageMult: 1, xpMult: 1, goldMult: 1, regen: 0, revives: 0,
+    maxHp: 100, speed: 210, magnet: 110, damageMult: 1, xpMult: 1, goldMult: 1, regen: 0.4, revives: 0,
     weapons: { whirl: 0, leaf: 0, pulse: 0, trap: 0, note: 0, fire: 0 },
   };
 }

@@ -12,6 +12,9 @@ export interface SaveData {
   wins: number;
   seeds: number; // Sementes de Ouro (moeda premium)
   purchases: string[]; // compras únicas já feitas (ex.: pacote inicial)
+  skins: string[]; // skins compradas
+  equipped: Record<string, string>; // skin em uso por lenda
+  lastAd: number; // quando o último anúncio terminou (limite de frequência)
 }
 
 let cache: SaveData | null = null;
@@ -48,7 +51,7 @@ export function getSave(): SaveData {
     if (raw) cache = JSON.parse(raw) as SaveData;
   } catch { /* save corrompido: começa do zero */ }
   if (!cache) {
-    cache = { gold: Number(localStorage.getItem(OLD_GOLD_KEY) ?? 0) || 0, tree: {}, lastIdle: Date.now(), heroes: [], hero: 'saci', wins: 0, seeds: 0, purchases: [] };
+    cache = { gold: Number(localStorage.getItem(OLD_GOLD_KEY) ?? 0) || 0, tree: {}, lastIdle: Date.now(), heroes: [], hero: 'saci', wins: 0, seeds: 0, purchases: [], skins: [], equipped: {}, lastAd: 0 };
   }
   // campos novos em saves antigos
   cache.heroes ??= [];
@@ -57,6 +60,9 @@ export function getSave(): SaveData {
   cache.wins ??= 0;
   cache.seeds ??= 0;
   cache.purchases ??= [];
+  cache.skins ??= [];
+  cache.equipped ??= {};
+  cache.lastAd ??= 0;
   persist();
   return cache;
 }
@@ -131,4 +137,24 @@ export function collectIdle(ratePerMin: number) {
   s.gold += n;
   persist();
   return n;
+}
+
+export function ownsSkin(id: string, price: number) {
+  return price === 0 || getSave().skins.includes(id);
+}
+
+export function addSkin(id: string) {
+  const s = getSave();
+  if (!s.skins.includes(id)) s.skins.push(id);
+  persist();
+}
+
+export function equipSkin(hero: string, id: string) {
+  getSave().equipped[hero] = id;
+  persist();
+}
+
+export function markAd() {
+  getSave().lastAd = Date.now();
+  persist();
 }

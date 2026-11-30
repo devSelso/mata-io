@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { buildArt } from '../art/art';
 import { buildArt2 } from '../art/art2';
+import { buildSkinArt } from '../art/art3';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -16,6 +17,7 @@ export class BootScene extends Phaser.Scene {
     ]).catch(() => undefined).then(() => {
       buildArt(this);
       buildArt2(this);
+      buildSkinArt(this);
       this.scene.start('Menu');
     });
   }

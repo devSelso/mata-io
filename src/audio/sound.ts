@@ -71,6 +71,11 @@ class SoundSystem {
     this.music.wake();
   }
 
+  /** Silencia tudo durante um anúncio. */
+  duck(on: boolean) {
+    if (this.ctx) this.master.gain.setTargetAtTime(on ? 0 : 0.8, this.ctx.currentTime, 0.05);
+  }
+
   setMusic(on: boolean) {
     this.musicOn = on;
     localStorage.setItem('ldm_music', on ? '1' : '0');

@@ -2,7 +2,8 @@ import * as Phaser from 'phaser';
 import { hop } from '../art/anim';
 import { sound } from '../audio/sound';
 import { HEROES, unlockText, type HeroDef } from '../game/heroes';
-import { getSave, selectHero, spendGold, unlockHero } from '../game/save';
+import { equipSkin, getSave, selectHero, spendGold, unlockHero } from '../game/save';
+import { skinById, skinsOf } from '../game/skins';
 import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
 
 interface Portrait { hero: HeroDef; img: Phaser.GameObjects.Image; segs: Phaser.GameObjects.Image[]; x: number; y: number }
@@ -42,11 +43,24 @@ export class SelectScene extends Phaser.Scene {
       if (h.anim === 'snake') {
         for (let s = 5; s >= 1; s--) segs.push(this.add.image(x - 18 - s * 12, y - 130, 'fireseg').setScale(1.3 - s * 0.12).setBlendMode(Phaser.BlendModes.ADD));
       }
-      const img = this.add.image(x, y - 105, h.tex).setOrigin(0.5, 0.95).setScale(1.7);
+      const owned = skinsOf(h.id).filter((sk) => sk.price === 0 || save.skins.includes(sk.id));
+      const skin = skinById(save.equipped[h.id], h.id);
+      const cur = owned.includes(skin) ? skin : owned[0] ?? skin;
+      const img = this.add.image(x, y - 105, cur?.tex ?? h.tex).setOrigin(0.5, 0.95).setScale(1.7);
       if (!unlocked) { img.setTint(0x101418); segs.forEach((s) => s.setVisible(false)); }
       this.portraits.push({ hero: h, img, segs, x, y: y - 105 });
       if (!unlocked) label(this, x, y - 150, '🔒', 44).setOrigin(0.5);
 
+      if (unlocked && owned.length > 1) {
+        const pill = this.add.rectangle(x, y - 72, 170, 28, 0x9d4edd, 0.9).setRounded(14).setInteractive({ useHandCursor: true });
+        label(this, x, y - 72, `🎨 ${cur.name}  ▸`, 14, '#ffffff', '600').setOrigin(0.5);
+        pill.on('pointerup', () => {
+          const next = owned[(owned.indexOf(cur) + 1) % owned.length];
+          equipSkin(h.id, next.id);
+          sound.select();
+          this.scene.restart();
+        });
+      }
       label(this, x, y - 40, h.name, 32, COLORS.text, '700').setOrigin(0.5);
       label(this, x, y - 8, h.title, 15, COLORS.sub, '400').setOrigin(0.5);
       label(this, x, y + 42, h.desc, 16, COLORS.text, '400').setOrigin(0.5).setAlign('center').setWordWrapWidth(240);

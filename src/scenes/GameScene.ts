@@ -3,6 +3,8 @@ import { hop } from '../art/anim';
 import { sound } from '../audio/sound';
 import { HEROES, heroById, type HeroDef } from '../game/heroes';
 import { addGold, getSave, recordWin } from '../game/save';
+import { maybeInterstitial, showRewarded } from '../game/ads';
+import { skinById, type SkinDef } from '../game/skins';
 import { applyTree } from '../game/tree';
 import { baseStats, fire, leaf, note, pulse, rollUpgrades, trap, whirl, type Stats, type Upgrade } from '../game/upgrades';
 import { button, COLORS, cornerSoundToggles, label, panel, Z, type Button } from '../ui/ui';
@@ -25,7 +27,7 @@ interface EnemyKind {
 }
 
 const KINDS = {
-  formiga: { key: 'formiga', hp: 6, speed: 100, damage: 4, xp: 1, radius: 11, originY: 0.85, move: 'chase' },
+  formiga: { key: 'formiga', hp: 6, speed: 100, damage: 3, xp: 1, radius: 11, originY: 0.85, move: 'chase' },
   capivara: { key: 'capivara', hp: 24, speed: 66, damage: 10, xp: 3, radius: 16, originY: 0.87, move: 'chase' },
   cipo: { key: 'cipo', hp: 48, speed: 112, damage: 14, xp: 5, radius: 16, originY: 0.87, move: 'chase' },
   morcego: { key: 'morcego', hp: 5, speed: 150, damage: 5, xp: 1, radius: 11, originY: 0.9, move: 'zigzag' },
@@ -90,6 +92,7 @@ export class GameScene extends Phaser.Scene {
   private spits!: Phaser.GameObjects.Group;
   private gems!: Phaser.GameObjects.Group;
   private coins!: Phaser.GameObjects.Group;
+  private hearts!: Phaser.GameObjects.Group;
   private orbs: Img[] = [];
   private traps: Trap[] = [];
   private flames: Flame[] = [];
@@ -134,6 +137,11 @@ export class GameScene extends Phaser.Scene {
   private levelUpOpen = false;
   private pauseUi: Phaser.GameObjects.GameObject[] | null = null;
   private goldBanked = false;
+  private adReviveUsed = false;
+  private skin!: SkinDef;
+  private trailFx: Emitter | null = null;
+  private aura: Img | null = null;
+  private lastTrail = 0;
   private eliteSpawned = false;
   private nextElite = 0;
 
@@ -166,7 +174,9 @@ export class GameScene extends Phaser.Scene {
     this.clock = 0; this.elapsed = 0; this.spawnAcc = 0; this.leafAcc = 0; this.pulseAcc = 0; this.trapAcc = 0; this.noteAcc = 0;
     this.whirlAngle = 0; this.animT = 0; this.lastRipple = 0; this.dirX = 1; this.dirY = 0; this.invulnUntil = 0;
     this.paused = false; this.over = false; this.boss = null; this.bossSpawned = false; this.eliteSpawned = false; this.nextElite = 0;
-    this.levelUpOpen = false; this.pauseUi = null; this.goldBanked = false;
+    this.levelUpOpen = false; this.pauseUi = null; this.goldBanked = false; this.adReviveUsed = false; this.lastTrail = 0;
+    this.skin = skinById(save.equipped[h.id], h.id);
+    if (this.skin.price > 0 && !save.skins.includes(this.skin.id)) this.skin = skinById(undefined, h.id);
     this.orbs = []; this.traps = []; this.flames = []; this.segs = []; this.trail = [];
     this.dmgTexts = []; this.dmgIdx = 0; this.lastDmgText = 0;
 
@@ -191,7 +201,7 @@ export class GameScene extends Phaser.Scene {
     this.lastFlameX = this.player.x;
     this.lastFlameY = this.player.y;
 
-    this.heroImg = this.add.image(WORLD / 2, WORLD / 2, h.tex).setOrigin(0.5, h.anim === 'snake' ? 0.5 : 0.95);
+    this.heroImg = this.add.image(WORLD / 2, WORLD / 2, this.skin.tex).setOrigin(0.5, h.anim === 'snake' ? 0.5 : 0.95);
     if (h.anim === 'snake') {
       for (let i = 0; i < 9; i++) {
         this.segs.push(this.add.image(WORLD / 2, WORLD / 2, 'fireseg').setBlendMode(Phaser.BlendModes.ADD).setScale(1.15 - i * 0.07));
@@ -211,6 +221,7 @@ export class GameScene extends Phaser.Scene {
     this.spits = this.add.group({ maxSize: 80 });
     this.gems = this.add.group({ maxSize: 800 });
     this.coins = this.add.group({ maxSize: 200 });
+    this.hearts = this.add.group({ maxSize: 20 });
 
     this.physics.add.overlap(this.player, this.enemies, (_p, e) => this.onPlayerHit(e as unknown as Enemy));
     this.physics.add.overlap(this.leaves, this.enemies, (l, e) => this.onLeafHit(l as unknown as Spr, e as unknown as Enemy));
@@ -242,14 +253,31 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createFx() {
+    const fx = this.skin.fx;
     this.hitFx = this.add.particles(0, 0, 'spark', {
       speed: { min: 60, max: 200 }, lifespan: 260, scale: { start: 0.9, end: 0 }, alpha: { start: 1, end: 0 },
-      blendMode: 'ADD', emitting: false,
+      blendMode: 'ADD', emitting: false, ...(fx.hitTint ? { tint: fx.hitTint } : {}),
     }).setDepth(Z.vignette - 2);
     this.deathFx = this.add.particles(0, 0, 'puff', {
       speed: { min: 30, max: 120 }, lifespan: 520, scale: { start: 0.5, end: 1.2 }, alpha: { start: 0.65, end: 0 },
-      tint: [0x9d4edd, 0xc77dff, 0x6a4c93], emitting: false,
+      tint: fx.deathTint ?? [0x9d4edd, 0xc77dff, 0x6a4c93], emitting: false,
     }).setDepth(Z.vignette - 3);
+
+    // efeitos da skin: rastro ao andar e aura pulsante
+    this.trailFx = null;
+    this.aura = null;
+    if (fx.trailKey) {
+      const confetti = fx.trailKey === 'confetti';
+      this.trailFx = this.add.particles(0, 0, fx.trailKey, {
+        lifespan: confetti ? 900 : 700, speedX: { min: -30, max: 30 }, speedY: confetti ? { min: -60, max: -20 } : { min: -25, max: 5 },
+        gravityY: confetti ? 120 : 0, rotate: { min: 0, max: 360 },
+        scale: { start: fx.trailKey === 'puff' ? 0.5 : 0.8, end: 0 }, alpha: { start: 0.9, end: 0 },
+        tint: fx.trailTint ?? 0xffffff, blendMode: confetti || fx.trailKey === 'leaf' ? 'NORMAL' : 'ADD', emitting: false,
+      }).setDepth(Z.vignette - 7);
+    }
+    if (fx.aura !== undefined) {
+      this.aura = this.add.image(0, 0, 'aura').setTint(fx.aura).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.7);
+    }
     this.dustFx = this.add.particles(0, 0, 'puff', {
       speedX: { min: -50, max: 50 }, speedY: { min: -15, max: 0 }, lifespan: 380, scale: { start: 0.25, end: 0.6 },
       alpha: { start: 0.45, end: 0 }, tint: 0xd8cfa6, emitting: false,
@@ -375,6 +403,17 @@ export class GameScene extends Phaser.Scene {
     }
     img.setDepth(py + 0.5);
 
+    // efeitos da skin
+    const bodyCy = py - this.hero.bodyY;
+    if (this.aura) {
+      const pulse = 1 + Math.sin(this.clock * 0.006) * 0.08;
+      this.aura.setPosition(px, bodyCy).setScale(0.9 * pulse).setDepth(py - 0.5).setAlpha(0.55 + Math.sin(this.clock * 0.004) * 0.15);
+    }
+    if (this.trailFx && this.clock - this.lastTrail > (moving ? 55 : 260)) {
+      this.lastTrail = this.clock;
+      this.trailFx.emitParticleAt(px + Phaser.Math.Between(-10, 10), bodyCy + Phaser.Math.Between(-12, 22), moving ? 2 : 1);
+    }
+
     if (this.smoke) {
       const dir = img.flipX ? -1 : 1;
       this.smoke.setPosition(px + dir * 24, img.y - 56);
@@ -388,11 +427,12 @@ export class GameScene extends Phaser.Scene {
 
   private spawnWaves(dtMs: number) {
     this.spawnAcc += dtMs;
-    let interval = Math.max(110, 800 - this.elapsed * 1.6);
+    // começo mais tranquilo: o primeiro minuto é para aprender, depois aperta
+    let interval = this.elapsed < 60 ? 950 - this.elapsed * 2 : Math.max(120, 830 - (this.elapsed - 60) * 1.5);
     if (this.bossSpawned) interval *= 2.5;
     if (this.spawnAcc < interval) return;
     this.spawnAcc = 0;
-    const batch = 1 + Math.floor(this.elapsed / 75);
+    const batch = 1 + Math.floor(this.elapsed / 90);
     for (let i = 0; i < batch; i++) {
       if (this.enemies.countActive() >= MAX_ENEMIES) return;
       const p = this.ringPoint();
@@ -503,6 +543,7 @@ export class GameScene extends Phaser.Scene {
     sound.kill();
     if (e.kind.xp > 0) this.dropGem(x, y, e.kind.xp);
     if (Math.random() < 0.06 * this.stats.goldMult) this.dropCoin(x, y);
+    if (Math.random() < 0.012) this.dropHeart(x, y);
     for (let i = 0; i < (e.kind.gold ?? 0); i++) this.dropCoin(x + Phaser.Math.Between(-70, 70), y + Phaser.Math.Between(-70, 70));
     e.disableBody(true, true);
     if (e === this.boss) this.boss = null;
@@ -519,25 +560,75 @@ export class GameScene extends Phaser.Scene {
     if (this.over || this.paused || this.clock < this.invulnUntil) return;
     this.hp -= dmg;
     sound.hurt();
-    this.invulnUntil = this.clock + 600;
+    this.invulnUntil = this.clock + 800;
     this.cameras.main.shake(90, 0.004);
     this.cameras.main.flash(80, 120, 0, 20);
     if (this.hp > 0) return;
     if (this.stats.revives > 0) {
       this.stats.revives--;
-      this.hp = this.stats.maxHp * 0.5;
-      this.invulnUntil = this.clock + 2000;
-      this.banner('SEGUNDA CHANCE!', '#ffd45c');
-      sound.revive();
-      this.cameras.main.flash(400, 255, 230, 140);
-      for (const obj of this.enemies.getChildren()) {
-        const en = obj as Enemy;
-        if (en.active && !en.kind.boss && !en.kind.elite && Phaser.Math.Distance.Between(en.x, en.y, this.player.x, this.player.y) < 320) this.hitEnemy(en, 9999);
-      }
+      this.revive(0.5, 'SEGUNDA CHANCE!');
       return;
     }
     this.hp = 0;
-    this.endRun(false);
+    if (!this.adReviveUsed) this.offerRevive();
+    else this.endRun(false);
+  }
+
+  private revive(frac: number, text: string) {
+    this.hp = this.stats.maxHp * frac;
+    this.invulnUntil = this.clock + 2500;
+    this.banner(text, '#ffd45c');
+    sound.revive();
+    this.cameras.main.flash(400, 255, 230, 140);
+    for (const obj of this.enemies.getChildren()) {
+      const en = obj as Enemy;
+      if (en.active && !en.kind.boss && !en.kind.elite && Phaser.Math.Distance.Between(en.x, en.y, this.player.x, this.player.y) < 340) this.hitEnemy(en, 9999);
+    }
+  }
+
+  /** Morreu: oferece continuar assistindo um anúncio (uma vez por partida). */
+  private offerRevive() {
+    this.adReviveUsed = true;
+    this.paused = true;
+    this.physics.pause();
+    this.player.setVelocity(0, 0);
+    const { width: W, height: H } = this.scale;
+    const D = Z.overlay;
+    const ui: Phaser.GameObjects.GameObject[] = [];
+    const fix = <T extends Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.ScrollFactor & Phaser.GameObjects.Components.Depth>(o: T, d = 1) => {
+      ui.push(o);
+      return o.setScrollFactor(0).setDepth(D + d);
+    };
+    fix(this.add.rectangle(0, 0, W, H, 0x200408, 0.7).setOrigin(0), 0);
+    fix(panel(this, W / 2, H / 2, 560, 340, { radius: 28, stroke: COLORS.red }));
+    fix(label(this, W / 2, H / 2 - 110, 'Quase!', 52, '#ff7a8a', '700').setOrigin(0.5), 2);
+    fix(label(this, W / 2, H / 2 - 50, 'Assista a um anúncio e volte com 60% da vida', 20, COLORS.text, '500').setOrigin(0.5), 2);
+    const count = fix(label(this, W / 2, H / 2 - 12, '', 18, COLORS.sub, '400').setOrigin(0.5), 2);
+    let left = 8;
+    let decided = false;
+    const close = () => { timer.remove(); ui.forEach((o) => o.destroy()); };
+    const giveUp = () => { if (decided) return; decided = true; close(); this.paused = false; this.endRun(false); };
+    const opts = { fixed: true, depth: D + 3 };
+    const yes = button(this, W / 2, H / 2 + 60, 320, 62, '🎬  Reviver', async () => {
+      if (decided) return;
+      decided = true;
+      close();
+      const ok = await showRewarded(this);
+      if (!ok) { this.paused = false; this.endRun(false); return; }
+      this.paused = false;
+      this.physics.resume();
+      this.revive(0.6, 'DE VOLTA À LUTA!');
+    }, { ...opts, size: 26 });
+    const no = button(this, W / 2, H / 2 + 128, 200, 44, 'Desistir', giveUp, { ...opts, color: COLORS.gray, size: 18 });
+    ui.push(...yes.objects, ...no.objects);
+    count.setText(`${left}s`);
+    const timer = this.time.addEvent({
+      delay: 1000, repeat: left - 1, callback: () => {
+        left--;
+        count.setText(`${left}s`);
+        if (left <= 0) giveUp();
+      },
+    });
   }
 
   // ---------------------------------------------------------------- armas
@@ -1011,6 +1102,13 @@ export class GameScene extends Phaser.Scene {
     g.setData({ xp, pulled: false });
   }
 
+  private dropHeart(x: number, y: number) {
+    const hrt = this.hearts.get(x, y, 'heart') as Img | null;
+    if (!hrt) return;
+    hrt.setActive(true).setVisible(true).setPosition(x, y).setDepth(2);
+    hrt.setData({ pulled: false });
+  }
+
   private dropCoin(x: number, y: number) {
     const c = this.coins.get(x, y, 'coin') as Img | null;
     if (!c) { this.gold++; return; }
@@ -1043,6 +1141,11 @@ export class GameScene extends Phaser.Scene {
     };
     step(this.gems.getChildren(), (g) => { sound.gem(); this.gainXp(g.getData('xp') * this.stats.xpMult); });
     step(this.coins.getChildren(), () => { sound.coin(); this.gold++; });
+    step(this.hearts.getChildren(), () => {
+      sound.collect();
+      this.hp = Math.min(this.stats.maxHp, this.hp + 25);
+      this.hitFx.emitParticleAt(this.player.x, this.player.y - this.hero.bodyY, 10);
+    });
   }
 
   private gainXp(n: number) {
@@ -1193,19 +1296,40 @@ export class GameScene extends Phaser.Scene {
     stat(W / 2 - 70, '⭐', String(this.level), 'nível');
     stat(W / 2 + 70, '💀', String(this.kills), 'abates');
     stat(W / 2 + 210, '🪙', `+${this.gold}`, 'ouro');
-    fixed(label(this, W / 2, H / 2 + 30, goldLine, 20, COLORS.goldText).setOrigin(0.5), 2);
+    const goldText = fixed(label(this, W / 2, H / 2 + 30, goldLine, 20, COLORS.goldText).setOrigin(0.5), 2);
 
     const opts = { fixed: true, depth: D + 3 };
-    const leave = (scene: string) => { this.bankGold(); sound.music.stop(); this.scene.start(scene); };
+    // sair da partida: guarda o ouro e, se for a hora, mostra o anúncio de intervalo
+    let leaving = false;
+    const go = async (action: () => void) => {
+      if (leaving) return;
+      leaving = true;
+      this.bankGold();
+      await maybeInterstitial(this);
+      action();
+    };
+    const leave = (scene: string) => go(() => { sound.music.stop(); this.scene.start(scene); });
     const buttons: Button[] = [];
     if (kind === 'pause') {
       buttons.push(button(this, W / 2, H / 2 + 100, 300, 58, '▶  Continuar', () => this.closePause(), { ...opts, size: 24 }));
     } else {
-      buttons.push(button(this, W / 2, H / 2 + 100, 300, 58, '↻  Jogar de novo', () => this.scene.restart(), { ...opts, size: 24 }));
+      const canDouble = this.gold > 0;
+      buttons.push(button(this, canDouble ? W / 2 - 115 : W / 2, H / 2 + 100, 280, 58, '↻  Jogar de novo', () => go(() => this.scene.restart()), { ...opts, size: 24 }));
+      if (canDouble) {
+        const dbl: Button = button(this, W / 2 + 165, H / 2 + 100, 250, 58, `🎬 Dobrar ouro (+${this.gold})`, async () => {
+          dbl.setEnabled(false);
+          if (!(await showRewarded(this))) { dbl.setEnabled(true); return; }
+          const total = addGold(this.gold);
+          sound.buy();
+          goldText.setText(`Ouro dobrado! Guardado: ${total}`);
+          dbl.setText('✓ Ouro dobrado');
+        }, { ...opts, color: 0xb07a2a, size: 19 });
+        buttons.push(dbl);
+      }
     }
     const row = H / 2 + 172;
     if (kind === 'pause') {
-      buttons.push(button(this, W / 2 - 235, row, 150, 50, '↻ Recomeçar', () => { this.bankGold(); this.scene.restart(); }, { ...opts, color: COLORS.blue, size: 18 }));
+      buttons.push(button(this, W / 2 - 235, row, 150, 50, '↻ Recomeçar', () => go(() => this.scene.restart()), { ...opts, color: COLORS.blue, size: 18 }));
     }
     const x0 = kind === 'pause' ? W / 2 - 75 : W / 2 - 150;
     buttons.push(button(this, x0, row, 160, 50, '🌳 Árvore', () => leave('Tree'), { ...opts, color: 0xb07a2a, size: 18 }));

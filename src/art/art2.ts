@@ -149,6 +149,20 @@ export function buildArt2(scene: Phaser.Scene) {
     shape(c, () => { c.moveTo(16, 6); c.quadraticCurveTo(24, 8, 25, 15); c.quadraticCurveTo(22, 11, 16, 12); }, '#ff7cc2', 2);
   });
 
+  tex(scene, 'heart', 30, 28, (c) => {
+    c.fillStyle = rad(c, 15, 14, 15, 'rgba(255,90,110,0.5)', 'rgba(255,90,110,0)');
+    c.beginPath(); c.arc(15, 14, 15, 0, TAU); c.fill();
+    shape(c, () => {
+      c.moveTo(15, 24);
+      c.bezierCurveTo(2, 15, 4, 4, 10, 5);
+      c.bezierCurveTo(13, 5, 15, 8, 15, 10);
+      c.bezierCurveTo(15, 8, 17, 5, 20, 5);
+      c.bezierCurveTo(26, 4, 28, 15, 15, 24);
+    }, lin(c, 0, 4, 0, 24, '#ff8a9a', '#d61f3c'), 2);
+    c.fillStyle = 'rgba(255,255,255,0.7)';
+    c.beginPath(); c.ellipse(10, 9, 2.5, 1.6, -0.6, 0, TAU); c.fill();
+  });
+
   tex(scene, 'spit', 22, 22, (c) => {
     c.fillStyle = rad(c, 11, 11, 11, 'rgba(230,255,120,1)', 'rgba(120,255,60,0)');
     c.beginPath(); c.arc(11, 11, 11, 0, TAU); c.fill();

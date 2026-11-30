@@ -38,7 +38,7 @@ export function applyTree(s: Stats) {
   s.magnet *= 1 + 0.15 * treeLevel('ima');
   s.xpMult = 1 + 0.08 * treeLevel('xp');
   s.goldMult = 1 + 0.2 * treeLevel('ouro');
-  s.regen = 0.3 * treeLevel('regen');
+  s.regen += 0.3 * treeLevel('regen');
   s.revives = treeLevel('reviver');
 }
 

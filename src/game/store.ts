@@ -43,6 +43,11 @@ export const GOLD_TRADES: Product[] = [
   { id: 'gold3000', icon: '🪙', name: '3.000 de ouro', desc: '+20% de bônus', currency: 'seeds', price: 250, grant: () => addGold(3000) },
 ];
 
+export const NOADS: Product = {
+  id: 'noads', icon: '🚫', name: 'Sem anúncios', desc: 'Sem intervalos; opcionais continuam',
+  currency: 'brl', price: 9.9, oneTime: true, grant: () => undefined,
+};
+
 export const LEGENDS: Product[] = [
   {
     id: 'hero_boitata', icon: '🔥', name: 'Boitatá', desc: 'A cobra de fogo', currency: 'seeds', price: 120, oneTime: true,

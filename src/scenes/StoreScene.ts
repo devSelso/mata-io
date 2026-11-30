@@ -1,8 +1,10 @@
 import * as Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { checkout, PAYMENTS_MODE, type PayMethod } from '../game/payments';
-import { getSave } from '../game/save';
-import { brl, buyWithSeeds, deliver, GOLD_TRADES, LEGENDS, owned, priceLabel, SEED, SEED_PACKS, STARTER, type Product } from '../game/store';
+import { addSkin, equipSkin, getSave, spendSeeds } from '../game/save';
+import { RARITY_COLOR, SKINS, type SkinDef } from '../game/skins';
+import { heroById } from '../game/heroes';
+import { brl, buyWithSeeds, deliver, GOLD_TRADES, LEGENDS, NOADS, owned, priceLabel, SEED, SEED_PACKS, STARTER, type Product } from '../game/store';
 import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel, Z, type Button } from '../ui/ui';
 
 type Obj = Phaser.GameObjects.GameObject;
@@ -16,6 +18,9 @@ export class StoreScene extends Phaser.Scene {
   private sparkle!: Phaser.GameObjects.Particles.ParticleEmitter;
   private boitataImg!: Phaser.GameObjects.Image;
   private t = 0;
+  private tab: 'coins' | 'skins' = 'coins';
+  private tabButtons: Button[] = [];
+  private portraits: Phaser.GameObjects.Image[] = [];
 
   constructor() {
     super('Store');
@@ -31,7 +36,7 @@ export class StoreScene extends Phaser.Scene {
     cornerSoundToggles(this);
 
     button(this, 110, 46, 160, 48, '← Menu', () => this.scene.start('Menu'), { color: COLORS.gray, size: 20 });
-    label(this, W / 2, 46, '🛒 Loja', 40, COLORS.goldText, '700').setOrigin(0.5);
+    this.tabButtons = [];
     panel(this, W - 330, 46, 190, 50, { radius: 25 });
     this.seedText = label(this, W - 330, 46, '', 24, '#ffe9b0').setOrigin(0.5);
     panel(this, W - 120, 46, 190, 50, { radius: 25 });
@@ -42,10 +47,6 @@ export class StoreScene extends Phaser.Scene {
       blendMode: 'ADD', emitting: false,
     }).setDepth(Z.overlay + 50);
 
-    // títulos fixos das seções
-    label(this, 460, 120, `${SEED} Sementes de Ouro`, 22, COLORS.text, '700').setOrigin(0, 0.5);
-    label(this, 460, 364, '🪙 Trocar sementes por ouro', 22, COLORS.text, '700').setOrigin(0, 0.5);
-    label(this, 460, 530, '🧙 Lendas', 22, COLORS.text, '700').setOrigin(0, 0.5);
 
     this.refresh();
   }
@@ -53,6 +54,7 @@ export class StoreScene extends Phaser.Scene {
   update(_t: number, dt: number) {
     this.t += dt / 1000;
     if (this.boitataImg?.active) this.boitataImg.setY(228 + Math.sin(this.t * 3) * 5);
+    this.portraits.forEach((p, i) => { if (p.active) p.setY((p.getData('y0') as number) - Math.abs(Math.sin(this.t * 4 + i)) * 8); });
   }
 
   private refresh() {
@@ -64,16 +66,82 @@ export class StoreScene extends Phaser.Scene {
     this.seedText.setText(`${SEED} ${s.seeds}`);
     this.goldText.setText(`🪙 ${s.gold}`);
 
+    this.portraits = [];
+    this.tabButtons.forEach((b) => b.destroy());
+    const W = this.scale.width;
+    this.tabButtons = [
+      button(this, W / 2 - 160, 46, 200, 48, '💰 Moedas', () => { this.tab = 'coins'; this.refresh(); }, { color: this.tab === 'coins' ? COLORS.green : COLORS.gray, size: 20 }),
+      button(this, W / 2 + 60, 46, 200, 48, '🎨 Skins', () => { this.tab = 'skins'; this.refresh(); }, { color: this.tab === 'skins' ? COLORS.purple : COLORS.gray, size: 20 }),
+    ];
+    if (this.tab === 'skins') { this.skinsTab(); return; }
+
+    this.add2(label(this, 460, 120, `${SEED} Sementes de Ouro`, 22, COLORS.text, '700').setOrigin(0, 0.5));
+    this.add2(label(this, 460, 364, '🪙 Trocar sementes por ouro', 22, COLORS.text, '700').setOrigin(0, 0.5));
+    this.add2(label(this, 460, 530, '🧙 Lendas e extras', 22, COLORS.text, '700').setOrigin(0, 0.5));
     this.starterCard();
     SEED_PACKS.forEach((p, i) => this.card(p, 553 + i * 198, 240, 185, 200));
     GOLD_TRADES.forEach((p, i) => this.card(p, 585 + i * 264, 448, 250, 120));
     LEGENDS.forEach((p, i) => this.card(p, 650 + i * 400, 608, 380, 110));
-    this.comingSoon(1050, 608);
+    this.card(NOADS, 1050, 608, 380, 110);
   }
 
   private add2<T extends Obj>(o: T) {
     this.dynamic.push(o);
     return o;
+  }
+
+  // ------------------------------------------------------------ aba Skins
+
+  private skinsTab() {
+    const paid = SKINS.filter((s) => s.price > 0);
+    paid.forEach((s, i) => this.skinCard(s, 230 + (i % 3) * 410, 250 + Math.floor(i / 3) * 268));
+    this.add2(label(this, this.scale.width / 2, 116, 'Só visual: skins nunca mudam o poder da lenda. Equipe na tela de lendas.', 15, COLORS.sub, '400').setOrigin(0.5));
+  }
+
+  private skinCard(s: SkinDef, x: number, y: number) {
+    const save = getSave();
+    const has = save.skins.includes(s.id);
+    const using = save.equipped[s.hero] === s.id;
+    const rc = RARITY_COLOR[s.rarity];
+    this.add2(panel(this, x, y, 390, 250, { radius: 24, stroke: rc }));
+    if (s.fx.aura !== undefined) {
+      this.add2(this.add.image(x - 115, y - 6, 'aura').setTint(s.fx.aura).setBlendMode(Phaser.BlendModes.ADD).setScale(1.1));
+    } else {
+      this.add2(this.add.circle(x - 115, y - 6, 62, rc, 0.15));
+    }
+    if (s.fx.trailKey) {
+      this.add2(this.add.particles(x - 115, y + 20, s.fx.trailKey, {
+        frequency: 140, lifespan: 900, speedX: { min: -30, max: 30 }, speedY: { min: -40, max: -10 },
+        scale: { start: 0.7, end: 0 }, alpha: { start: 0.9, end: 0 }, tint: s.fx.trailTint ?? 0xffffff,
+        blendMode: s.fx.trailKey === 'confetti' || s.fx.trailKey === 'leaf' ? 'NORMAL' : 'ADD',
+      }));
+    }
+    const img = this.add2(this.add.image(x - 115, y + 56, s.tex).setOrigin(0.5, 0.95).setScale(1.5));
+    img.setData('y0', y + 56);
+    this.portraits.push(img);
+
+    const tx = x - 30;
+    this.add2(this.add.rectangle(tx + 50, y - 92, 100, 26, rc).setRounded(13));
+    this.add2(label(this, tx + 50, y - 92, s.rarity.toUpperCase(), 13, '#ffffff', '700').setOrigin(0.5));
+    this.add2(label(this, tx, y - 54, s.name, 22, COLORS.text, '700').setOrigin(0, 0.5));
+    this.add2(label(this, tx, y - 28, heroById(s.hero).name, 15, COLORS.sub, '500').setOrigin(0, 0.5));
+    this.add2(label(this, tx, y + 14, s.desc, 14, COLORS.text, '400').setOrigin(0, 0.5).setWordWrapWidth(200));
+
+    const text = has ? (using ? '✓ Em uso' : 'Equipar') : `${SEED} ${s.price}`;
+    const b = button(this, tx + 95, y + 82, 190, 44, text, () => {
+      if (has) {
+        equipSkin(s.hero, s.id);
+        this.refresh();
+        return;
+      }
+      if (!spendSeeds(s.price)) return;
+      addSkin(s.id);
+      equipSkin(s.hero, s.id);
+      this.refresh();
+      this.celebrate(x, y, `${s.name} é sua!`);
+    }, { color: has ? COLORS.blue : 0xb07a2a, size: 18 });
+    b.setEnabled(has ? !using : save.seeds >= s.price);
+    this.buttons.push(b);
   }
 
   private starterCard() {
@@ -128,12 +196,6 @@ export class StoreScene extends Phaser.Scene {
     this.buttons.push(b);
   }
 
-  private comingSoon(x: number, y: number) {
-    this.add2(panel(this, x, y, 380, 110, { radius: 20, alpha: 0.6 }));
-    this.add2(label(this, x - 168, y - 18, '🐴 Mula sem Cabeça', 20, COLORS.sub, '700').setOrigin(0, 0.5));
-    this.add2(label(this, x - 168, y + 10, 'Chega na Temporada 1', 14, COLORS.sub, '400').setOrigin(0, 0.5));
-    this.add2(label(this, x + 120, y, 'EM BREVE', 15, '#6f9483', '700').setOrigin(0.5));
-  }
 
   private celebrate(x: number, y: number, msg: string) {
     sound.buy();
