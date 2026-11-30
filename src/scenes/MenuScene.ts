@@ -58,7 +58,7 @@ export class MenuScene extends Phaser.Scene {
     button(this, row[3], 612, 210, 54, '🛒 Loja', () => this.scene.start('Store'), { color: COLORS.purple, size: 19 });
 
     cornerSoundToggles(this);
-    button(this, 130, 46, 220, 48, `👤 ${displayName()}`, () => this.scene.start('Login'), { color: COLORS.gray, size: 18 });
+    button(this, 130, 46, 220, 48, `👤 ${displayName()}`, () => this.scene.start('Profile'), { color: COLORS.gray, size: 18 });
 
     // moedas
     panel(this, W - 330, 46, 190, 50, { radius: 25 });

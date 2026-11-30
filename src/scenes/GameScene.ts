@@ -6,7 +6,8 @@ import { addGold, getSave, recordWin } from '../game/save';
 import { maybeInterstitial, showRewarded } from '../game/ads';
 import { skinById, type SkinDef } from '../game/skins';
 import { addPassXp, runPassXp } from '../game/pass';
-import { submitChallengeScore } from '../game/auth';
+import { submitScore, weekKey } from '../game/auth';
+import { recordStats } from '../game/save';
 import { CHALLENGE_TIME, challengeScore, recordChallenge, recordRun, shareText, todayChallenge, type ChallengeDef, type RunResult } from '../game/daily';
 import { applyTree } from '../game/tree';
 import { baseStats, fire, leaf, note, pulse, rollUpgrades, trap, whirl, type Stats, type Upgrade } from '../game/upgrades';
@@ -1338,13 +1339,13 @@ export class GameScene extends Phaser.Scene {
     if (this.pauseUi) this.closePause();
     this.over = true;
     this.physics.pause();
-    const total = this.bankGold();
+    const total = this.bankGold(win);
     sound.music.stop();
     if (win) sound.victory(); else sound.defeat();
     if (this.challenge) {
       const score = challengeScore(this.runResult());
       const best = recordChallenge(score);
-      void submitChallengeScore(this.challenge.day, score, this.hero.id);
+      void submitScore('daily', this.challenge.day, score, this.hero.id);
       this.runPanel(win ? 'win' : 'lose', `🏅 ${score.toLocaleString('pt-BR')} pontos${best ? '  ·  Novo recorde do dia!' : ''}`);
     } else {
       const unlocked = win ? recordWin() : [];
@@ -1359,11 +1360,18 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Guarda o ouro e o progresso das missões uma única vez (morte, vitória ou saída pela pausa). */
-  private bankGold() {
+  private bankGold(win = false) {
     if (this.goldBanked) return getSave().gold;
     this.goldBanked = true;
     this.gold += Math.floor(this.elapsed / 4); // pagamento pelo tempo sobrevivido: 1 moeda a cada 4 s
     recordRun(this.runResult());
+    const r = this.runResult();
+    const score = challengeScore(r);
+    recordStats({ kills: r.kills, seconds: r.seconds, score, win: win && !this.challenge });
+    if (!this.challenge) {
+      void submitScore('weekly', weekKey(), score, this.hero.id);
+      void submitScore('alltime', 'all', score, this.hero.id);
+    }
     this.passXp = runPassXp(this.runResult());
     addPassXp(this.passXp);
     return addGold(this.gold);

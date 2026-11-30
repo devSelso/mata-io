@@ -5,8 +5,7 @@ import {
 } from '../game/daily';
 import { heroById } from '../game/heroes';
 import { getSave } from '../game/save';
-import { AUTH_ENABLED, topScores } from '../game/auth';
-import { heroById as heroOf } from '../game/heroes';
+import { AUTH_ENABLED } from '../game/auth';
 import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
 
 export class DailyScene extends Phaser.Scene {
@@ -129,34 +128,9 @@ export class DailyScene extends Phaser.Scene {
     label(this, x - 70, y + 10, 'Sem bônus da Árvore-Mãe', 14, COLORS.sub, '400').setOrigin(0, 0.5);
     label(this, x, y + 80, d.challengeBest ? `Seu recorde hoje: 🏅 ${d.challengeBest.toLocaleString('pt-BR')}` : 'Você ainda não jogou hoje', 18, COLORS.text, '600').setOrigin(0.5);
     label(this, x - 90, y + 110, `Tentativas: ${d.challengeTries}`, 14, COLORS.sub, '400').setOrigin(0.5);
-    if (AUTH_ENABLED) button(this, x + 110, y + 110, 170, 34, '🌎 Ver ranking', () => void this.showRanking(c.day), { color: COLORS.blue, size: 15 });
+    if (AUTH_ENABLED) button(this, x + 110, y + 110, 170, 34, '🌎 Ver ranking', () => this.scene.start('Ranking', { board: 'daily' }), { color: COLORS.blue, size: 15 });
     else label(this, x + 110, y + 110, 'Ranking global: em breve', 14, COLORS.sub, '400').setOrigin(0.5);
     button(this, x, y + 156, 300, 56, '▶  Jogar desafio', () => this.scene.start('Game', { challenge: true }), { size: 24 });
   }
 
-  /** Top 10 do desafio de hoje (precisa do Supabase configurado). */
-  private async showRanking(day: string) {
-    const { width: W, height: H } = this.scale;
-    const objs: Phaser.GameObjects.GameObject[] = [];
-    const add = <T extends Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Depth>(o: T) => { objs.push(o); o.setDepth(500); return o; };
-    add(this.add.rectangle(0, 0, W, H, 0x02080a, 0.8).setOrigin(0)).setInteractive();
-    add(panel(this, W / 2, H / 2, 560, 560, { radius: 28, stroke: COLORS.gold }));
-    add(label(this, W / 2, H / 2 - 240, '🌎 Ranking de hoje', 30, COLORS.goldText, '700').setOrigin(0.5));
-    const loading = add(label(this, W / 2, H / 2, 'Carregando...', 18, COLORS.sub, '400').setOrigin(0.5));
-    const close = button(this, W / 2, H / 2 + 240, 200, 48, 'Fechar', () => { objs.forEach((o) => o.destroy()); close.destroy(); }, { color: COLORS.gray, size: 18 });
-    close.objects.forEach((o) => (o as unknown as Phaser.GameObjects.Components.Depth).setDepth(501));
-
-    const rows = await topScores(day);
-    if (!loading.active) return;
-    if (!rows) { loading.setText('Não deu para carregar o ranking agora.'); return; }
-    if (!rows.length) { loading.setText('Ninguém jogou ainda. Seja o primeiro!'); return; }
-    loading.destroy();
-    rows.forEach((r, i) => {
-      const y = H / 2 - 190 + i * 40;
-      const medal = ['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`;
-      add(label(this, W / 2 - 230, y, medal, 20, COLORS.text, '700').setOrigin(0, 0.5));
-      add(label(this, W / 2 - 180, y, `${r.name} · ${heroOf(r.hero).name}`, 18, COLORS.text, '500').setOrigin(0, 0.5));
-      add(label(this, W / 2 + 230, y, r.score.toLocaleString('pt-BR'), 18, COLORS.goldText, '700').setOrigin(1, 0.5));
-    });
-  }
 }

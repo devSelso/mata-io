@@ -1,12 +1,10 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
-import { getSave, replaceSave, saveNow, setPersistHook, type SaveData } from './save';
+import { getSave, replaceSave, setPersistHook, type SaveData } from './save';
 
 /**
- * Contas e save na nuvem (Supabase).
- * - Sem as chaves no .env (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY) o jogo roda como convidado, só local.
- * - Com as chaves: entrar com Google ou com link por e-mail; o save vai para a nuvem e
- *   o ranking do desafio diário fica global.
- * Tabelas e regras de segurança: supabase/schema.sql
+ * Contas (e-mail e senha), perfil, amigos e rankings no Supabase.
+ * Sem as chaves no .env (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY) tudo roda como convidado, local.
+ * Banco e regras de segurança: supabase/schema.sql
  */
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -15,20 +13,33 @@ const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 export const AUTH_ENABLED = !!(URL && KEY);
 const sb: SupabaseClient | null = AUTH_ENABLED ? createClient(URL!, KEY!) : null;
 
+export interface Profile {
+  id: string;
+  username: string;
+  avatar: string;
+  play_seconds: number;
+  stats: Stats;
+  skins: string[];
+}
+
+export interface Stats { runs: number; wins: number; kills: number; bestTime: number; bestScore: number }
+
 let session: Session | null = null;
+let myProfile: Profile | null = null;
 let pushTimer: number | null = null;
+
+export const USERNAME_RULE = /^[a-zA-Z0-9_]{3,16}$/;
 
 export function isLoggedIn() {
   return !!session;
 }
 
+export function profile() {
+  return myProfile;
+}
+
 export function displayName() {
-  const s = getSave();
-  if (session) {
-    const meta = session.user.user_metadata as { full_name?: string; name?: string };
-    return s.name || meta.full_name || meta.name || session.user.email?.split('@')[0] || 'Jogador';
-  }
-  return 'Convidado';
+  return myProfile?.username ?? (session ? 'Jogador' : 'Convidado');
 }
 
 /** Já escolheu como jogar (conta ou convidado) neste aparelho? */
@@ -40,56 +51,105 @@ export function chooseGuest() {
   localStorage.setItem('ldm_auth_choice', 'guest');
 }
 
-/** Chamado na abertura do jogo: recupera a sessão e sincroniza o save. */
+/** Abertura do jogo: recupera a sessão, carrega o perfil e sincroniza o save. */
 export async function initAuth() {
   if (!sb) return;
   const { data } = await sb.auth.getSession();
   session = data.session;
-  sb.auth.onAuthStateChange((_e, s) => {
-    const was = !!session;
-    session = s;
-    if (s && !was) void syncSave();
-  });
-  if (session) await syncSave();
+  sb.auth.onAuthStateChange((_e, s) => { session = s; });
+  if (session) await afterLogin();
   setPersistHook(() => schedulePush());
 }
 
-export async function signInGoogle() {
-  if (!sb) return false;
+async function afterLogin() {
   localStorage.setItem('ldm_auth_choice', 'account');
-  const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } });
-  return !error;
+  await loadMyProfile();
+  await syncSave();
 }
 
-/** Envia um link de acesso para o e-mail (sem senha). */
-export async function signInEmail(email: string) {
-  if (!sb) return 'Login ainda não configurado.';
-  localStorage.setItem('ldm_auth_choice', 'account');
-  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin } });
-  return error ? 'Não deu para enviar. Confira o e-mail.' : null;
+// ------------------------------------------------------------ entrar / cadastro
+
+/** Mensagens de erro do Supabase em português. */
+function ptError(msg: string) {
+  if (/invalid login/i.test(msg)) return 'E-mail ou senha incorretos.';
+  if (/email not confirmed/i.test(msg)) return 'Confirme seu e-mail pelo link que enviamos.';
+  if (/already registered|already exists/i.test(msg)) return 'Este e-mail já tem conta. Tente entrar.';
+  if (/password/i.test(msg)) return 'A senha precisa ter pelo menos 6 caracteres.';
+  if (/rate|too many/i.test(msg)) return 'Muitas tentativas. Espere um pouco.';
+  return 'Não deu certo agora. Tente de novo.';
+}
+
+export async function usernameAvailable(username: string) {
+  if (!sb) return false;
+  const { data, error } = await sb.rpc('username_available', { p_username: username });
+  return !error && data === true;
+}
+
+/** Cria a conta. Devolve null se deu certo, ou a mensagem de erro. needsConfirm = precisa confirmar o e-mail. */
+export async function signUp(email: string, password: string, username: string): Promise<{ error: string | null; needsConfirm: boolean }> {
+  if (!sb) return { error: 'Contas ainda não configuradas.', needsConfirm: false };
+  if (!USERNAME_RULE.test(username)) return { error: 'Apelido: 3 a 16 letras, números ou _.', needsConfirm: false };
+  if (!(await usernameAvailable(username))) return { error: 'Esse apelido já existe. Escolha outro.', needsConfirm: false };
+  const { data, error } = await sb.auth.signUp({ email, password, options: { data: { username }, emailRedirectTo: location.origin } });
+  if (error) return { error: ptError(error.message), needsConfirm: false };
+  session = data.session;
+  if (session) await afterLogin();
+  return { error: null, needsConfirm: !data.session };
+}
+
+export async function signIn(email: string, password: string) {
+  if (!sb) return 'Contas ainda não configuradas.';
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) return ptError(error.message);
+  session = data.session;
+  await afterLogin();
+  return null;
+}
+
+export async function resetPassword(email: string) {
+  if (!sb) return 'Contas ainda não configuradas.';
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin });
+  return error ? ptError(error.message) : null;
 }
 
 export async function signOut() {
   if (!sb) return;
   await sb.auth.signOut();
   session = null;
+  myProfile = null;
   localStorage.removeItem('ldm_auth_choice');
 }
 
-// ------------------------------------------------------------ save na nuvem
+// ------------------------------------------------------------ perfil
 
-/** Junta o save local com o da nuvem: fica o mais recente. */
+async function loadMyProfile() {
+  if (!sb || !session) return;
+  const { data } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+  myProfile = (data as Profile) ?? null;
+}
+
+export async function getProfile(userId: string): Promise<Profile | null> {
+  if (!sb) return null;
+  const { data } = await sb.from('profiles').select('*').eq('id', userId).maybeSingle();
+  return (data as Profile) ?? null;
+}
+
+export async function setAvatar(hero: string) {
+  if (!sb || !myProfile) return;
+  myProfile.avatar = hero;
+  await sb.from('profiles').update({ avatar: hero, updated_at: new Date().toISOString() }).eq('id', myProfile.id);
+}
+
+// ------------------------------------------------------------ save e estatísticas na nuvem
+
 async function syncSave() {
   if (!sb || !session) return;
-  const { data, error } = await sb.from('saves').select('data, updated_at').eq('user_id', session.user.id).maybeSingle();
+  const { data, error } = await sb.from('saves').select('data').eq('user_id', session.user.id).maybeSingle();
   if (error) return;
   const local = getSave();
   const cloud = data?.data as SaveData | undefined;
-  if (cloud && (cloud.updatedAt ?? 0) > (local.updatedAt ?? 0)) {
-    replaceSave(cloud);
-  } else {
-    await pushNow();
-  }
+  if (cloud && (cloud.updatedAt ?? 0) > (local.updatedAt ?? 0)) replaceSave(cloud);
+  else await pushNow();
 }
 
 function schedulePush() {
@@ -100,27 +160,106 @@ function schedulePush() {
 
 async function pushNow() {
   if (!sb || !session) return;
-  await sb.from('saves').upsert({ user_id: session.user.id, data: getSave(), updated_at: new Date().toISOString() });
+  const s = getSave();
+  await sb.from('saves').upsert({ user_id: session.user.id, data: s, updated_at: new Date().toISOString() });
+  // perfil público: estatísticas e coleção
+  await sb.from('profiles').update({
+    play_seconds: Math.floor(s.stats?.playSeconds ?? 0),
+    stats: { runs: s.stats?.runs ?? 0, wins: s.stats?.wins ?? 0, kills: s.stats?.kills ?? 0, bestTime: s.stats?.bestTime ?? 0, bestScore: s.stats?.bestScore ?? 0 },
+    skins: s.skins,
+    updated_at: new Date().toISOString(),
+  }).eq('id', session.user.id);
 }
 
-export function setPlayerName(name: string) {
-  getSave().name = name.slice(0, 20);
-  saveNow();
+// ------------------------------------------------------------ amigos
+
+export interface FriendRow { id: string; username: string; avatar: string; status: 'accepted' | 'incoming' | 'outgoing' }
+
+export async function listFriends(): Promise<FriendRow[]> {
+  if (!sb || !session) return [];
+  const me = session.user.id;
+  const { data } = await sb.from('friendships').select('requester, addressee, status');
+  const rows = (data ?? []) as { requester: string; addressee: string; status: string }[];
+  const ids = rows.map((r) => (r.requester === me ? r.addressee : r.requester));
+  if (!ids.length) return [];
+  const { data: profs } = await sb.from('profiles').select('id, username, avatar').in('id', ids);
+  const byId = new Map(((profs ?? []) as { id: string; username: string; avatar: string }[]).map((p) => [p.id, p]));
+  return rows.map((r) => {
+    const other = r.requester === me ? r.addressee : r.requester;
+    const p = byId.get(other);
+    const status = r.status === 'accepted' ? 'accepted' : r.requester === me ? 'outgoing' : 'incoming';
+    return { id: other, username: p?.username ?? '?', avatar: p?.avatar ?? 'saci', status } as FriendRow;
+  });
 }
 
-// ------------------------------------------------------------ ranking do desafio diário
+/** Manda pedido de amizade pelo apelido. Devolve null se deu certo ou a mensagem de erro. */
+export async function addFriend(username: string) {
+  if (!sb || !session) return 'Entre na sua conta para adicionar amigos.';
+  const { data } = await sb.from('profiles').select('id').eq('username', username).maybeSingle();
+  if (!data) return 'Não achamos ninguém com esse apelido.';
+  if (data.id === session.user.id) return 'Esse é você 😄';
+  const { error } = await sb.from('friendships').insert({ requester: session.user.id, addressee: data.id });
+  return error ? 'Vocês já são amigos ou o pedido já foi enviado.' : null;
+}
 
-export interface ScoreRow { name: string; score: number; hero: string }
-
-export async function submitChallengeScore(day: string, score: number, hero: string) {
+export async function acceptFriend(otherId: string) {
   if (!sb || !session) return;
-  const { data } = await sb.from('challenge_scores').select('score').eq('day', day).eq('user_id', session.user.id).maybeSingle();
-  if (data && data.score >= score) return;
-  await sb.from('challenge_scores').upsert({ day, user_id: session.user.id, score, hero, name: displayName() });
+  await sb.from('friendships').update({ status: 'accepted' }).eq('requester', otherId).eq('addressee', session.user.id);
 }
 
-export async function topScores(day: string, limit = 10): Promise<ScoreRow[] | null> {
+export async function removeFriend(otherId: string) {
+  if (!sb || !session) return;
+  const me = session.user.id;
+  await sb.from('friendships').delete().or(`and(requester.eq.${me},addressee.eq.${otherId}),and(requester.eq.${otherId},addressee.eq.${me})`);
+}
+
+// ------------------------------------------------------------ rankings
+
+export type Board = 'daily' | 'weekly' | 'alltime';
+
+export interface RankRow { pos: number; user_id: string; username: string; avatar: string; hero: string; score: number }
+
+/** Semana ISO, ex.: 2026-W49 (o semanal zera toda segunda). */
+export function weekKey(d = new Date()) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  const w = Math.ceil(((t.getTime() - y0.getTime()) / 86400000 + 1) / 7);
+  return `${t.getUTCFullYear()}-W${String(w).padStart(2, '0')}`;
+}
+
+export async function submitScore(board: Board, period: string, score: number, hero: string) {
+  if (!sb || !session) return;
+  await sb.rpc('submit_score', { p_board: board, p_period: period, p_score: Math.min(99999, Math.round(score)), p_hero: hero });
+}
+
+export async function leaderboard(board: Board, period: string, friendsOnly: boolean): Promise<RankRow[] | null> {
   if (!sb) return null;
-  const { data, error } = await sb.from('challenge_scores').select('name, score, hero').eq('day', day).order('score', { ascending: false }).limit(limit);
-  return error ? null : (data as ScoreRow[]);
+  const { data, error } = await sb.rpc('leaderboard', { p_board: board, p_period: period, p_friends: friendsOnly, p_limit: 50 });
+  return error ? null : (data as RankRow[]);
+}
+
+export function myId() {
+  return session?.user.id ?? null;
+}
+
+// ------------------------------------------------------------ desafiar amigo
+
+export interface ChallengeRow { id: number; from: string; score: number; period: string }
+
+export async function challengeFriend(friendId: string, period: string, score: number) {
+  if (!sb || !session) return 'Entre na sua conta.';
+  const { error } = await sb.from('friend_challenges').insert({ from_user: session.user.id, to_user: friendId, board: 'daily', period, score });
+  return error ? 'Não deu para desafiar agora.' : null;
+}
+
+export async function myChallenges(period: string): Promise<ChallengeRow[]> {
+  if (!sb || !session) return [];
+  const { data } = await sb.from('friend_challenges').select('id, from_user, score, period').eq('to_user', session.user.id).eq('period', period).order('score', { ascending: false });
+  const rows = (data ?? []) as { id: number; from_user: string; score: number; period: string }[];
+  if (!rows.length) return [];
+  const { data: profs } = await sb.from('profiles').select('id, username').in('id', rows.map((r) => r.from_user));
+  const names = new Map(((profs ?? []) as { id: string; username: string }[]).map((p) => [p.id, p.username]));
+  return rows.map((r) => ({ id: r.id, from: names.get(r.from_user) ?? '?', score: r.score, period: r.period }));
 }

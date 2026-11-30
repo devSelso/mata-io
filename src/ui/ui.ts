@@ -139,3 +139,21 @@ export function forestBackdrop(scene: Phaser.Scene) {
   scene.add.image(0, 0, 'vignette').setOrigin(0).setDepth(Z.vignette);
   scene.add.rectangle(0, 0, W, H, 0x06140f, 0.35).setOrigin(0);
 }
+
+/** Campo de texto HTML por cima do jogo (teclado do celular funciona). */
+export function textInput(
+  scene: Phaser.Scene, x: number, y: number, w: number,
+  o: { type?: 'text' | 'email' | 'password'; placeholder?: string; maxLength?: number; autocomplete?: string } = {},
+) {
+  const html = `<input type="${o.type ?? 'text'}" placeholder="${o.placeholder ?? ''}" maxlength="${o.maxLength ?? 64}"
+    autocomplete="${o.autocomplete ?? 'off'}" autocapitalize="off" spellcheck="false"
+    style="width:${w}px;height:50px;border-radius:16px;border:2px solid #3f7d62;background:#0b1a14;color:#f6f2e6;
+    font:500 20px Fredoka,system-ui;padding:0 16px;outline:none;box-sizing:border-box" />`;
+  const dom = scene.add.dom(x, y).createFromHTML(html);
+  const el = dom.node as HTMLInputElement;
+  el.addEventListener('focus', () => { el.style.borderColor = '#ffc93c'; });
+  el.addEventListener('blur', () => { el.style.borderColor = '#3f7d62'; });
+  // teclas digitadas no campo não chegam ao jogo (WASD, ESC etc.)
+  el.addEventListener('keydown', (e) => e.stopPropagation());
+  return el;
+}

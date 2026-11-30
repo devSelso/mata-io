@@ -21,6 +21,7 @@ export interface SaveData {
   pass?: PassState; // passe de batalha da temporada
   updatedAt?: number; // para decidir entre save local e da nuvem
   name?: string; // nome do jogador (conta)
+  stats?: { runs: number; wins: number; kills: number; bestTime: number; bestScore: number; playSeconds: number };
 }
 
 let cache: SaveData | null = null;
@@ -184,4 +185,24 @@ export function replaceSave(data: SaveData) {
   cache = data;
   localStorage.setItem(KEY, JSON.stringify(cache));
   getSave(); // completa campos que faltarem
+}
+
+/** Soma uma partida às estatísticas do perfil. */
+export function recordStats(r: { kills: number; seconds: number; score: number; win: boolean }) {
+  const s = getSave();
+  const st = (s.stats ??= { runs: 0, wins: 0, kills: 0, bestTime: 0, bestScore: 0, playSeconds: 0 });
+  st.runs++;
+  if (r.win) st.wins++;
+  st.kills += r.kills;
+  st.playSeconds += r.seconds;
+  st.bestTime = Math.max(st.bestTime, Math.floor(r.seconds));
+  st.bestScore = Math.max(st.bestScore, r.score);
+  persist();
+}
+
+/** Nível da conta pelo tempo total jogado: cada nível pede um pouco mais (1º em 10 min). */
+export function accountLevel(playSeconds: number) {
+  let lv = 1, need = 600, left = playSeconds;
+  while (left >= need) { left -= need; lv++; need = Math.round(need * 1.15); }
+  return { level: lv, into: left, need };
 }

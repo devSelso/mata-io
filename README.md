@@ -60,11 +60,15 @@ WASD ou setas para mover. O Saci ataca sozinho. A cada nível, escolha um poder 
 
 ## Login e save na nuvem (Supabase)
 
-Sem configuração o jogo funciona como convidado (save só no aparelho). Para ligar contas, ranking e save na nuvem:
+Sem configuração o jogo funciona como convidado (save só no aparelho). Com o Supabase ligado: conta com e-mail e senha, perfil com apelido, amigos, desafios entre amigos, rankings (diário, semanal, recorde; global ou só amigos) e save na nuvem.
+
+Tabelas: `profiles`, `saves`, `friendships`, `scores`, `friend_challenges` (detalhes em `supabase/schema.sql`).
+
+Para ligar:
 
 1. Crie um projeto grátis em supabase.com.
 2. No SQL Editor, rode `supabase/schema.sql`.
-3. Em Authentication > Providers, ative **Email** (link mágico) e, se quiser, **Google** (precisa de um Client ID do Google Cloud).
+3. Em Authentication > Providers, deixe **Email** ativo (e-mail e senha). Se quiser exigir confirmação de e-mail, ative "Confirm email".
 4. Em Authentication > URL Configuration, coloque a URL do site (e `http://localhost:5173` para testes) em Site URL e Redirect URLs.
 5. Copie `.env.example` para `.env` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (Project Settings > API).
 
