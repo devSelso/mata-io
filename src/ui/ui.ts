@@ -3,6 +3,9 @@ import { sound } from '../audio/sound';
 
 export const FONT = 'Fredoka, system-ui, sans-serif';
 
+/** Celular/tablet (tela de toque). `?touch` na URL força o modo toque para testar no PC. */
+export const IS_TOUCH = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
+
 export const COLORS = {
   panel: 0x13261f,
   panelHi: 0x1c3a2f,
@@ -38,8 +41,10 @@ export function label(
   scene: Phaser.Scene, x: number, y: number, s: string, size: number,
   color: string = COLORS.text, weight: '400' | '500' | '600' | '700' = '600',
 ) {
+  // no celular a tela inteira encolhe: textos pequenos crescem para continuar legíveis
+  const sz = IS_TOUCH && size < 18 ? Math.round(size * 1.15 + 1) : size;
   return scene.add
-    .text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: weight, color })
+    .text(x, y, s, { fontFamily: FONT, fontSize: `${sz}px`, fontStyle: weight, color })
     .setShadow(0, 2, 'rgba(0,0,0,0.55)', 6, false, true);
 }
 

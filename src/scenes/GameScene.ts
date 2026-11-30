@@ -52,6 +52,7 @@ const WORLD = 4000;
 const BOSS_TIME = 600; // Cuca aos 10 minutos
 const ELITE_TIME = 300; // Lobisomem aos 5 minutos
 const MAX_ENEMIES = 380;
+const JOY_R = 70; // raio do joystick de toque
 
 class Enemy extends Phaser.Physics.Arcade.Sprite {
   kind: EnemyKind = KINDS.formiga;
@@ -144,6 +145,8 @@ export class GameScene extends Phaser.Scene {
   private rng = new Phaser.Math.RandomDataGenerator();
   private eliteKills = 0;
   private passXp = 0;
+  private joy: { bx: number; by: number; x: number; y: number; id: number } | null = null;
+  private joyGfx!: Phaser.GameObjects.Graphics;
   private enemySpeed = 1;
   private spawnMult = 1;
   private eliteAt = ELITE_TIME;
@@ -275,6 +278,7 @@ export class GameScene extends Phaser.Scene {
     const refreshToggles = cornerSoundToggles(this, { fixed: true, depth: Z.hud + 2 });
     this.input.keyboard!.on('keydown-ESC', () => this.togglePause());
     this.input.keyboard!.on('keydown-P', () => this.togglePause());
+    this.setupTouch();
     this.input.keyboard!.on('keydown-M', () => {
       const on = !(sound.musicOn || sound.sfxOn);
       sound.setMusic(on);
@@ -282,6 +286,41 @@ export class GameScene extends Phaser.Scene {
       refreshToggles();
     });
     this.createHud();
+  }
+
+  /** Controles de toque: joystick onde o dedo encostar e botão de pausa na tela. */
+  private setupTouch() {
+    this.joy = null;
+    this.joyGfx = this.add.graphics().setScrollFactor(0).setDepth(Z.hud + 3);
+    const W = this.scale.width;
+
+    const pb = this.add.circle(W - 46, 122, 26, COLORS.panel, 0.9).setStrokeStyle(2, COLORS.stroke).setScrollFactor(0).setDepth(Z.hud + 2);
+    label(this, W - 46, 122, 'II', 22, '#ffffff', '700').setOrigin(0.5).setScrollFactor(0).setDepth(Z.hud + 3);
+    pb.setInteractive({ useHandCursor: true }).on('pointerup', () => this.togglePause());
+
+    this.input.addPointer(2);
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (this.paused || this.over || over.length || this.joy) return;
+      this.joy = { bx: p.x, by: p.y, x: p.x, y: p.y, id: p.id };
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (!this.joy || p.id !== this.joy.id) return;
+      const dx = p.x - this.joy.bx, dy = p.y - this.joy.by, d = Math.hypot(dx, dy);
+      // o dedo arrasta a base junto quando passa do limite (fica confortável no celular)
+      if (d > JOY_R) { this.joy.bx = p.x - (dx / d) * JOY_R; this.joy.by = p.y - (dy / d) * JOY_R; }
+      this.joy.x = p.x; this.joy.y = p.y;
+    });
+    const end = (p: Phaser.Input.Pointer) => { if (this.joy && p.id === this.joy.id) this.joy = null; };
+    this.input.on('pointerup', end);
+    this.input.on('pointerupoutside', end);
+  }
+
+  private drawJoystick() {
+    const g = this.joyGfx.clear();
+    if (!this.joy || this.paused) { if (this.paused) this.joy = null; return; }
+    g.fillStyle(0xffffff, 0.08).fillCircle(this.joy.bx, this.joy.by, JOY_R);
+    g.lineStyle(3, 0xffffff, 0.35).strokeCircle(this.joy.bx, this.joy.by, JOY_R);
+    g.fillStyle(0xffffff, 0.5).fillCircle(this.joy.x, this.joy.y, 30);
   }
 
   private scatterDecor() {
@@ -377,6 +416,7 @@ export class GameScene extends Phaser.Scene {
       this.spawnBoss();
     }
     this.drawHud();
+    this.drawJoystick();
   }
 
   // ---------------------------------------------------------------- herói
@@ -388,9 +428,18 @@ export class GameScene extends Phaser.Scene {
     if (k.D.isDown || k.RIGHT.isDown) vx += 1;
     if (k.W.isDown || k.UP.isDown) vy -= 1;
     if (k.S.isDown || k.DOWN.isDown) vy += 1;
+    // joystick de toque (analógico: arrastar pouco = andar devagar)
+    let analog = 1;
+    if (this.joy) {
+      const dx = this.joy.x - this.joy.bx, dy = this.joy.y - this.joy.by, d = Math.hypot(dx, dy);
+      if (d > JOY_R * 0.15) {
+        vx = dx / d; vy = dy / d;
+        analog = Math.min(1, 0.35 + d / JOY_R);
+      }
+    }
     const moving = vx !== 0 || vy !== 0;
     const len = Math.hypot(vx, vy) || 1;
-    this.player.setVelocity((vx / len) * this.stats.speed, (vy / len) * this.stats.speed);
+    this.player.setVelocity((vx / len) * this.stats.speed * analog, (vy / len) * this.stats.speed * analog);
     if (moving) { this.dirX = vx / len; this.dirY = vy / len; }
 
     const img = this.heroImg;

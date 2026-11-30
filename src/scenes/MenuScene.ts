@@ -4,7 +4,7 @@ import { getSave, idlePending } from '../game/save';
 import { currentIdleRate } from '../game/tree';
 import { pendingRewards } from '../game/daily';
 import { passPending } from '../game/pass';
-import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
+import { button, COLORS, cornerSoundToggles, forestBackdrop, IS_TOUCH, label, panel } from '../ui/ui';
 import { sound } from '../audio/sound';
 
 export class MenuScene extends Phaser.Scene {
@@ -64,7 +64,7 @@ export class MenuScene extends Phaser.Scene {
     panel(this, W - 120, 46, 190, 50, { radius: 25 });
     label(this, W - 120, 46, `🪙 ${getSave().gold}`, 24, COLORS.goldText).setOrigin(0.5);
 
-    label(this, W / 2, H - 22, 'WASD ou setas para mover · sua lenda ataca sozinha · sobreviva 10 minutos', 16, COLORS.sub, '400').setOrigin(0.5);
+    label(this, W / 2, H - 22, IS_TOUCH ? 'Arraste o dedo na tela para mover · sua lenda ataca sozinha' : 'WASD ou setas para mover · sua lenda ataca sozinha · ESC pausa', 16, COLORS.sub, '400').setOrigin(0.5);
 
     this.input.keyboard?.once('keydown-ENTER', () => this.scene.start('Select'));
     this.input.keyboard?.once('keydown-SPACE', () => this.scene.start('Select'));

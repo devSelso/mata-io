@@ -2,15 +2,33 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>Lendas da Mata</title>
+    <meta name="description" content="As lendas do folclore brasileiro defendem a floresta. Jogue grátis no navegador." />
+    <meta name="theme-color" content="#0b1a14" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
+    <!-- iPhone: abre como app em tela cheia quando adicionado à Tela de Início -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Lendas" />
     <style>
-      html, body { margin: 0; height: 100%; background: #0d1a0f; overflow: hidden; }
-      #game { width: 100%; height: 100%; }
+      html, body { margin: 0; height: 100%; background: #0b1a14; overflow: hidden; overscroll-behavior: none; }
+      body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+      #game { width: 100vw; height: 100vh; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
+      #rotate { display: none; position: fixed; inset: 0; z-index: 10; background: #0b1a14; color: #f6f2e6; font: 600 22px Fredoka, system-ui, sans-serif;
+        flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 16px; padding: 24px; }
+      #rotate .phone { font-size: 64px; animation: turn 1.6s ease-in-out infinite; }
+      @keyframes turn { 0%, 30% { transform: rotate(0deg); } 60%, 100% { transform: rotate(90deg); } }
+      @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
     </style>
   </head>
   <body>
     <div id="game"></div>
+    <div id="rotate"><div class="phone">📱</div><div>Gire o celular para jogar</div><div style="font-size:15px;opacity:.7">Lendas da Mata é jogado na horizontal</div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

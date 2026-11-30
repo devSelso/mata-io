@@ -11,6 +11,7 @@ import { StoreScene } from './scenes/StoreScene';
 import { DailyScene } from './scenes/DailyScene';
 import { PassScene } from './scenes/PassScene';
 import { sound } from './audio/sound';
+import { IS_TOUCH } from './ui/ui';
 
 if (import.meta.env.DEV) (window as unknown as { __sound: typeof sound }).__sound = sound; // inspeção em testes
 
@@ -40,3 +41,20 @@ const game = new Phaser.Game({
   scene: [BootScene, MenuScene, SelectScene, GameScene, TreeScene, StoreScene, DailyScene, PassScene],
 });
 if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game; // inspeção em testes
+
+// App instalável (ícone na tela do celular) e funcionamento offline
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => undefined));
+}
+
+// Celular: no primeiro toque, entra em tela cheia e trava na horizontal (quando o navegador deixa)
+const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+if (IS_TOUCH && !standalone) {
+  window.addEventListener('touchend', () => {
+    const el = document.documentElement;
+    if (document.fullscreenElement || !el.requestFullscreen) return;
+    el.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+      .catch(() => undefined);
+  }, { once: true });
+}

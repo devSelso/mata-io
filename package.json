@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "devDependencies": {
+    "@vite-pwa/assets-generator": "^2.0.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
   },
