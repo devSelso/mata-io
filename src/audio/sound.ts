@@ -250,6 +250,25 @@ class SoundSystem {
     this.arp([392, 370, 349, 262], 0.22, { type: 'triangle', dur: 0.45, vol: 0.15, vibrato: 18 });
   }
 
+  /** Pegada do Curupira explodindo: baque + estalo de galho. */
+  trap() {
+    if (!this.ok('trap', 90)) return;
+    this.voice({ type: 'sine', freq: 220, freqEnd: 60, dur: 0.18, vol: 0.3 });
+    this.noise({ dur: 0.12, vol: 0.2, type: 'bandpass', freq: 1200, freqEnd: 300, q: 1 });
+  }
+
+  /** Canto da Iara encantando um inimigo: glissando suave. */
+  charm() {
+    if (!this.ok('charm', 120)) return;
+    this.voice({ type: 'sine', freq: 880, freqEnd: 1320, dur: 0.25, vol: 0.08, attack: 0.03, vibrato: 25 });
+    this.voice({ type: 'triangle', freq: 1320, freqEnd: 1760, dur: 0.2, vol: 0.04, attack: 0.03 });
+  }
+
+  enemyShot() {
+    if (!this.ok('enemyShot', 120)) return;
+    this.voice({ type: 'square', freq: 520, freqEnd: 260, dur: 0.1, vol: 0.04, filter: { type: 'lowpass', freq: 1800 } });
+  }
+
   buy() {
     if (!this.ok('buy', 60)) return;
     this.coin();

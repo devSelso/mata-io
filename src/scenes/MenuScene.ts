@@ -38,7 +38,7 @@ export class MenuScene extends Phaser.Scene {
       scale: { start: 0.25, end: 0.9 }, alpha: { start: 0.45, end: 0 },
     });
 
-    button(this, W / 2, 540, 300, 64, '▶  JOGAR', () => this.scene.start('Game'), { size: 28 });
+    button(this, W / 2, 540, 300, 64, '▶  JOGAR', () => this.scene.start('Select'), { size: 28 });
     const pending = idlePending(currentIdleRate());
     button(this, W / 2, 620, 300, 56, `🌳  Árvore-Mãe${pending > 0 ? `  (+${pending})` : ''}`, () => this.scene.start('Tree'), {
       color: 0xb07a2a, size: 22,
@@ -50,10 +50,10 @@ export class MenuScene extends Phaser.Scene {
     panel(this, W - 120, 46, 190, 50, { radius: 25 });
     label(this, W - 120, 46, `🪙 ${getSave().gold}`, 24, COLORS.goldText).setOrigin(0.5);
 
-    label(this, W / 2, H - 22, 'WASD ou setas para mover · o Saci ataca sozinho · sobreviva 10 minutos', 16, COLORS.sub, '400').setOrigin(0.5);
+    label(this, W / 2, H - 22, 'WASD ou setas para mover · sua lenda ataca sozinha · sobreviva 10 minutos', 16, COLORS.sub, '400').setOrigin(0.5);
 
-    this.input.keyboard?.once('keydown-ENTER', () => this.scene.start('Game'));
-    this.input.keyboard?.once('keydown-SPACE', () => this.scene.start('Game'));
+    this.input.keyboard?.once('keydown-ENTER', () => this.scene.start('Select'));
+    this.input.keyboard?.once('keydown-SPACE', () => this.scene.start('Select'));
   }
 
   update(_t: number, dt: number) {

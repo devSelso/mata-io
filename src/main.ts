@@ -6,6 +6,7 @@ import { BootScene } from './scenes/BootScene';
 import { MenuScene } from './scenes/MenuScene';
 import { GameScene } from './scenes/GameScene';
 import { TreeScene } from './scenes/TreeScene';
+import { SelectScene } from './scenes/SelectScene';
 import { sound } from './audio/sound';
 
 if (import.meta.env.DEV) (window as unknown as { __sound: typeof sound }).__sound = sound; // inspeção em testes
@@ -33,5 +34,5 @@ new Phaser.Game({
     default: 'arcade',
     arcade: { debug: false },
   },
-  scene: [BootScene, MenuScene, GameScene, TreeScene],
+  scene: [BootScene, MenuScene, SelectScene, GameScene, TreeScene],
 });

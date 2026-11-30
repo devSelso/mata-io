@@ -52,7 +52,7 @@ export class TreeScene extends Phaser.Scene {
       blendMode: 'ADD', emitting: false,
     }).setDepth(50);
 
-    button(this, GRID_X + CARD_W * 2.5 + 24, H - 40, CARD_W, 52, '▶  JOGAR', () => this.scene.start('Game'), { size: 24 });
+    button(this, GRID_X + CARD_W * 2.5 + 24, H - 40, CARD_W, 52, '▶  JOGAR', () => this.scene.start('Select'), { size: 24 });
 
     this.refresh();
     this.time.addEvent({ delay: 1000, loop: true, callback: () => this.refreshIdle() });

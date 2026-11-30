@@ -6,11 +6,11 @@ import * as Phaser from 'phaser';
  * Quando tivermos arte final, basta carregar PNGs com as mesmas chaves.
  */
 
-type Ctx = CanvasRenderingContext2D;
-const TAU = Math.PI * 2;
-const OUT = '#1b1420';
+export type Ctx = CanvasRenderingContext2D;
+export const TAU = Math.PI * 2;
+export const OUT = '#1b1420';
 
-function tex(scene: Phaser.Scene, key: string, w: number, h: number, draw: (c: Ctx) => void) {
+export function tex(scene: Phaser.Scene, key: string, w: number, h: number, draw: (c: Ctx) => void) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const t = scene.textures.createCanvas(key, w, h)!;
   const c = t.getContext();
@@ -20,14 +20,14 @@ function tex(scene: Phaser.Scene, key: string, w: number, h: number, draw: (c: C
   t.refresh();
 }
 
-function lin(c: Ctx, x0: number, y0: number, x1: number, y1: number, a: string, b: string) {
+export function lin(c: Ctx, x0: number, y0: number, x1: number, y1: number, a: string, b: string) {
   const g = c.createLinearGradient(x0, y0, x1, y1);
   g.addColorStop(0, a);
   g.addColorStop(1, b);
   return g;
 }
 
-function rad(c: Ctx, x: number, y: number, r: number, a: string, b: string) {
+export function rad(c: Ctx, x: number, y: number, r: number, a: string, b: string) {
   const g = c.createRadialGradient(x, y, 0, x, y, r);
   g.addColorStop(0, a);
   g.addColorStop(1, b);
@@ -35,7 +35,7 @@ function rad(c: Ctx, x: number, y: number, r: number, a: string, b: string) {
 }
 
 /** Preenche o caminho e contorna por cima. */
-function shape(c: Ctx, path: () => void, fill: string | CanvasGradient, lw = 3) {
+export function shape(c: Ctx, path: () => void, fill: string | CanvasGradient, lw = 3) {
   c.beginPath();
   path();
   c.fillStyle = fill;
@@ -48,7 +48,7 @@ function shape(c: Ctx, path: () => void, fill: string | CanvasGradient, lw = 3) 
 }
 
 /** Traço grosso com contorno (pernas, braços, galhos). */
-function limb(c: Ctx, pts: number[], color: string, w: number) {
+export function limb(c: Ctx, pts: number[], color: string, w: number) {
   const path = () => {
     c.beginPath();
     c.moveTo(pts[0], pts[1]);
@@ -64,7 +64,7 @@ function limb(c: Ctx, pts: number[], color: string, w: number) {
   c.stroke();
 }
 
-function softShadow(c: Ctx, x: number, y: number, rx: number, ry: number, a = 0.35) {
+export function softShadow(c: Ctx, x: number, y: number, rx: number, ry: number, a = 0.35) {
   c.save();
   c.translate(x, y);
   c.scale(1, ry / rx);
@@ -75,7 +75,7 @@ function softShadow(c: Ctx, x: number, y: number, rx: number, ry: number, a = 0.
   c.restore();
 }
 
-function glowDot(c: Ctx, x: number, y: number, r: number, color: string) {
+export function glowDot(c: Ctx, x: number, y: number, r: number, color: string) {
   c.fillStyle = rad(c, x, y, r * 2.6, color, 'rgba(0,0,0,0)');
   c.beginPath();
   c.arc(x, y, r * 2.6, 0, TAU);

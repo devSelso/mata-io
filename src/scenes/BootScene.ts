@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { buildArt } from '../art/art';
+import { buildArt2 } from '../art/art2';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -14,6 +15,7 @@ export class BootScene extends Phaser.Scene {
       document.fonts.load('400 20px Fredoka'),
     ]).catch(() => undefined).then(() => {
       buildArt(this);
+      buildArt2(this);
       this.scene.start('Menu');
     });
   }

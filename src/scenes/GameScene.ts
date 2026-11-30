@@ -1,56 +1,98 @@
 import * as Phaser from 'phaser';
 import { hop } from '../art/anim';
-import { addGold } from '../game/save';
-import { applyTree } from '../game/tree';
-import { baseStats, leaf, pulse, rollUpgrades, whirl, type Stats, type Upgrade } from '../game/upgrades';
-import { button, COLORS, label, panel, soundToggles, Z, type Button } from '../ui/ui';
 import { sound } from '../audio/sound';
+import { HEROES, heroById, type HeroDef } from '../game/heroes';
+import { addGold, getSave, recordWin } from '../game/save';
+import { applyTree } from '../game/tree';
+import { baseStats, fire, leaf, note, pulse, rollUpgrades, trap, whirl, type Stats, type Upgrade } from '../game/upgrades';
+import { button, COLORS, label, panel, soundToggles, Z, type Button } from '../ui/ui';
+
+type Move = 'chase' | 'zigzag' | 'hop' | 'ranged' | 'charge';
 
 interface EnemyKind {
   key: string;
+  name?: string;
   hp: number;
   speed: number;
   damage: number;
   xp: number;
   radius: number;
   originY: number;
+  move: Move;
   boss?: boolean;
+  elite?: boolean;
+  gold?: number;
 }
 
 const KINDS = {
-  formiga: { key: 'formiga', hp: 6, speed: 100, damage: 4, xp: 1, radius: 11, originY: 0.85 },
-  capivara: { key: 'capivara', hp: 24, speed: 66, damage: 10, xp: 3, radius: 16, originY: 0.87 },
-  cipo: { key: 'cipo', hp: 48, speed: 112, damage: 14, xp: 5, radius: 16, originY: 0.87 },
-  cuca: { key: 'cuca', hp: 4000, speed: 85, damage: 30, xp: 0, radius: 44, originY: 0.92, boss: true },
+  formiga: { key: 'formiga', hp: 6, speed: 100, damage: 4, xp: 1, radius: 11, originY: 0.85, move: 'chase' },
+  capivara: { key: 'capivara', hp: 24, speed: 66, damage: 10, xp: 3, radius: 16, originY: 0.87, move: 'chase' },
+  cipo: { key: 'cipo', hp: 48, speed: 112, damage: 14, xp: 5, radius: 16, originY: 0.87, move: 'chase' },
+  morcego: { key: 'morcego', hp: 5, speed: 150, damage: 5, xp: 1, radius: 11, originY: 0.9, move: 'zigzag' },
+  sapo: { key: 'sapo', hp: 30, speed: 200, damage: 9, xp: 3, radius: 15, originY: 0.88, move: 'hop' },
+  vagalume: { key: 'vagalume', hp: 18, speed: 95, damage: 6, xp: 4, radius: 11, originY: 0.9, move: 'ranged' },
+  lobisomem: { key: 'lobisomem', name: 'Lobisomem', hp: 1400, speed: 100, damage: 22, xp: 40, radius: 26, originY: 0.93, move: 'charge', elite: true, gold: 12 },
+  cuca: { key: 'cuca', name: 'Cuca Corrompida', hp: 4000, speed: 85, damage: 30, xp: 0, radius: 44, originY: 0.92, move: 'chase', boss: true, gold: 40 },
 } satisfies Record<string, EnemyKind>;
 
+/** Composição das ondas ao longo do tempo: [a partir de (s), [inimigo, peso][]] */
+const WAVES: [number, [EnemyKind, number][]][] = [
+  [0, [[KINDS.formiga, 1]]],
+  [45, [[KINDS.formiga, 0.65], [KINDS.capivara, 0.35]]],
+  [90, [[KINDS.formiga, 0.45], [KINDS.capivara, 0.3], [KINDS.morcego, 0.25]]],
+  [150, [[KINDS.formiga, 0.3], [KINDS.capivara, 0.25], [KINDS.morcego, 0.2], [KINDS.sapo, 0.15], [KINDS.cipo, 0.1]]],
+  [210, [[KINDS.formiga, 0.25], [KINDS.capivara, 0.2], [KINDS.morcego, 0.15], [KINDS.sapo, 0.15], [KINDS.cipo, 0.15], [KINDS.vagalume, 0.1]]],
+];
+
 const WORLD = 4000;
-const BOSS_TIME = 600; // 10 minutos
+const BOSS_TIME = 600; // Cuca aos 10 minutos
+const ELITE_TIME = 300; // Lobisomem aos 5 minutos
 const MAX_ENEMIES = 380;
-const BODY_Y = 30; // altura do "centro" do Saci acima dos pés
 
 class Enemy extends Phaser.Physics.Arcade.Sprite {
   kind: EnemyKind = KINDS.formiga;
   hp = 0;
+  maxHp = 1;
   seed = 0;
   lastWhirl = -1000;
+  lastFire = -1000;
   flashUntil = 0;
-  flashing = false;
+  tintState = '';
+  confusedUntil = 0;
+  charmedUntil = 0;
+  charmTarget: Enemy | null = null;
+  lastCharmHit = 0;
+  nextShot = 0;
+  windUntil = 0;
+  dashUntil = 0;
+  nextDash = 0;
+  dashX = 0;
+  dashY = 0;
 }
+
+interface Trap { img: Phaser.GameObjects.Image; born: number; fired: boolean }
+interface Flame { img: Phaser.GameObjects.Image; born: number }
 
 type Img = Phaser.GameObjects.Image;
 type Spr = Phaser.Physics.Arcade.Sprite;
 type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 
 export class GameScene extends Phaser.Scene {
+  private hero: HeroDef = HEROES[0];
   private player!: Spr; // sombra com corpo físico (posição = pés)
-  private saci!: Img;
+  private heroImg!: Img;
+  private segs: Img[] = [];
+  private trail: { x: number; y: number }[] = [];
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private enemies!: Phaser.Physics.Arcade.Group;
   private leaves!: Phaser.Physics.Arcade.Group;
+  private notes!: Phaser.Physics.Arcade.Group;
+  private spits!: Phaser.GameObjects.Group;
   private gems!: Phaser.GameObjects.Group;
   private coins!: Phaser.GameObjects.Group;
   private orbs: Img[] = [];
+  private traps: Trap[] = [];
+  private flames: Flame[] = [];
   private dmgTexts: Phaser.GameObjects.Text[] = [];
   private dmgIdx = 0;
   private lastDmgText = 0;
@@ -58,7 +100,8 @@ export class GameScene extends Phaser.Scene {
   private hitFx!: Emitter;
   private deathFx!: Emitter;
   private dustFx!: Emitter;
-  private smoke!: Emitter;
+  private rippleFx!: Emitter;
+  private smoke: Emitter | null = null;
 
   private stats: Stats = baseStats();
   private hp = 100;
@@ -74,13 +117,22 @@ export class GameScene extends Phaser.Scene {
   private spawnAcc = 0;
   private leafAcc = 0;
   private pulseAcc = 0;
+  private trapAcc = 0;
+  private noteAcc = 0;
   private whirlAngle = 0;
-  private hopPhase = 0;
+  private animT = 0;
+  private lastRipple = 0;
+  private dirX = 1;
+  private dirY = 0;
+  private lastFlameX = 0;
+  private lastFlameY = 0;
   private invulnUntil = 0;
   private paused = false;
   private over = false;
   private boss: Enemy | null = null;
   private bossSpawned = false;
+  private eliteSpawned = false;
+  private nextElite = 0;
 
   private hud!: Phaser.GameObjects.Graphics;
   private hudHp!: Phaser.GameObjects.Text;
@@ -95,19 +147,33 @@ export class GameScene extends Phaser.Scene {
   }
 
   create() {
+    const save = getSave();
+    this.hero = save.heroes.includes(save.hero) ? heroById(save.hero) : HEROES[0];
+    const h = this.hero;
+
     this.stats = baseStats();
+    this.stats.maxHp = h.hp;
+    this.stats.speed = h.speed;
+    this.stats.magnet *= h.magnetMult;
+    this.stats.weapons[h.weapon] = 1;
     applyTree(this.stats);
     this.hp = this.stats.maxHp;
     this.xp = 0; this.xpNext = 5; this.level = 1; this.pendingLevels = 0;
     this.kills = 0; this.gold = 0;
-    this.clock = 0; this.elapsed = 0; this.spawnAcc = 0; this.leafAcc = 0; this.pulseAcc = 0;
-    this.whirlAngle = 0; this.hopPhase = 0; this.invulnUntil = 0;
-    this.paused = false; this.over = false; this.boss = null; this.bossSpawned = false;
-    this.orbs = []; this.dmgTexts = []; this.dmgIdx = 0; this.lastDmgText = 0;
+    this.clock = 0; this.elapsed = 0; this.spawnAcc = 0; this.leafAcc = 0; this.pulseAcc = 0; this.trapAcc = 0; this.noteAcc = 0;
+    this.whirlAngle = 0; this.animT = 0; this.lastRipple = 0; this.dirX = 1; this.dirY = 0; this.invulnUntil = 0;
+    this.paused = false; this.over = false; this.boss = null; this.bossSpawned = false; this.eliteSpawned = false; this.nextElite = 0;
+    this.orbs = []; this.traps = []; this.flames = []; this.segs = []; this.trail = [];
+    this.dmgTexts = []; this.dmgIdx = 0; this.lastDmgText = 0;
 
     if (new URLSearchParams(location.search).has('debug')) {
       this.elapsed = BOSS_TIME - 30;
-      Object.assign(this.stats, { whirlLevel: 5, leafLevel: 5, pulseLevel: 5, damageMult: 4, maxHp: 400 });
+      this.eliteSpawned = true;
+      this.nextElite = Infinity;
+      this.stats.weapons[h.weapon] = 5;
+      this.stats.weapons.leaf = 5;
+      this.stats.weapons.pulse = 5;
+      Object.assign(this.stats, { damageMult: 4, maxHp: 400 });
       this.hp = this.stats.maxHp;
     }
 
@@ -118,7 +184,16 @@ export class GameScene extends Phaser.Scene {
     this.player = this.physics.add.sprite(WORLD / 2, WORLD / 2, 'shadow').setDepth(1);
     this.player.setCollideWorldBounds(true);
     (this.player.body as Phaser.Physics.Arcade.Body).setCircle(14, 14, -4);
-    this.saci = this.add.image(WORLD / 2, WORLD / 2, 'saci').setOrigin(0.5, 0.95);
+    this.lastFlameX = this.player.x;
+    this.lastFlameY = this.player.y;
+
+    this.heroImg = this.add.image(WORLD / 2, WORLD / 2, h.tex).setOrigin(0.5, h.anim === 'snake' ? 0.5 : 0.95);
+    if (h.anim === 'snake') {
+      for (let i = 0; i < 9; i++) {
+        this.segs.push(this.add.image(WORLD / 2, WORLD / 2, 'fireseg').setBlendMode(Phaser.BlendModes.ADD).setScale(1.15 - i * 0.07));
+      }
+      for (let i = 0; i < 60; i++) this.trail.push({ x: WORLD / 2 - i * 3, y: WORLD / 2 });
+    }
 
     this.cameras.main.setBounds(0, 0, WORLD, WORLD);
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
@@ -128,11 +203,14 @@ export class GameScene extends Phaser.Scene {
 
     this.enemies = this.physics.add.group({ classType: Enemy, maxSize: MAX_ENEMIES + 20 });
     this.leaves = this.physics.add.group({ maxSize: 200 });
+    this.notes = this.physics.add.group({ maxSize: 120 });
+    this.spits = this.add.group({ maxSize: 80 });
     this.gems = this.add.group({ maxSize: 800 });
     this.coins = this.add.group({ maxSize: 200 });
 
     this.physics.add.overlap(this.player, this.enemies, (_p, e) => this.onPlayerHit(e as unknown as Enemy));
     this.physics.add.overlap(this.leaves, this.enemies, (l, e) => this.onLeafHit(l as unknown as Spr, e as unknown as Enemy));
+    this.physics.add.overlap(this.notes, this.enemies, (n, e) => this.onNoteHit(n as unknown as Spr, e as unknown as Enemy));
 
     this.createFx();
     sound.music.play('game');
@@ -170,10 +248,18 @@ export class GameScene extends Phaser.Scene {
       speedX: { min: -50, max: 50 }, speedY: { min: -15, max: 0 }, lifespan: 380, scale: { start: 0.25, end: 0.6 },
       alpha: { start: 0.45, end: 0 }, tint: 0xd8cfa6, emitting: false,
     }).setDepth(2);
-    this.smoke = this.add.particles(0, 0, 'puff', {
-      frequency: 170, lifespan: 1100, speedY: { min: -45, max: -20 }, speedX: { min: -10, max: 10 },
-      scale: { start: 0.12, end: 0.45 }, alpha: { start: 0.45, end: 0 },
-    }).setDepth(Z.vignette - 4);
+    this.rippleFx = this.add.particles(0, 0, 'puff', {
+      speedX: { min: -20, max: 20 }, speedY: { min: -6, max: 6 }, lifespan: 700, scale: { start: 0.3, end: 1 },
+      alpha: { start: 0.4, end: 0 }, tint: 0x7ff0ff, blendMode: 'ADD', emitting: false,
+    }).setDepth(2);
+    if (this.hero.id === 'saci') {
+      this.smoke = this.add.particles(0, 0, 'puff', {
+        frequency: 170, lifespan: 1100, speedY: { min: -45, max: -20 }, speedX: { min: -10, max: 10 },
+        scale: { start: 0.12, end: 0.45 }, alpha: { start: 0.45, end: 0 },
+      }).setDepth(Z.vignette - 4);
+    } else {
+      this.smoke = null;
+    }
 
     for (let i = 0; i < 40; i++) {
       this.dmgTexts.push(
@@ -195,14 +281,25 @@ export class GameScene extends Phaser.Scene {
 
     this.movePlayer(dt);
     this.spawnWaves(dt * 1000);
+    this.updateTrapsAndFlames(dt);
     this.updateWeaponsAndEnemies(dt);
+    this.updateProjectiles(dt);
     this.updatePickups(dt);
-    this.updateLeaves(dt * 1000);
 
     if (!this.bossSpawned) sound.music.setIntensity(this.elapsed < 45 ? 1 : 2);
+    if (!this.eliteSpawned && this.elapsed >= ELITE_TIME) {
+      this.eliteSpawned = true;
+      this.nextElite = ELITE_TIME + 120;
+      this.spawnElite(true);
+    } else if (this.eliteSpawned && !this.bossSpawned && this.elapsed >= this.nextElite) {
+      this.nextElite += 75;
+      this.spawnElite(false);
+    }
     if (!this.bossSpawned && this.elapsed >= BOSS_TIME) this.spawnBoss();
     this.drawHud();
   }
+
+  // ---------------------------------------------------------------- herói
 
   private movePlayer(dt: number) {
     const k = this.keys;
@@ -214,26 +311,71 @@ export class GameScene extends Phaser.Scene {
     const moving = vx !== 0 || vy !== 0;
     const len = Math.hypot(vx, vy) || 1;
     this.player.setVelocity((vx / len) * this.stats.speed, (vy / len) * this.stats.speed);
-    if (vx !== 0) this.saci.setFlipX(vx < 0);
+    if (moving) { this.dirX = vx / len; this.dirY = vy / len; }
 
-    // pulo numa perna só
-    const before = Math.floor(this.hopPhase / Math.PI);
-    this.hopPhase += dt * (moving ? 11 : 4);
-    const landed = Math.floor(this.hopPhase / Math.PI) !== before;
-    const p = hop(this.hopPhase, moving ? 16 : 5);
+    const img = this.heroImg;
     const px = this.player.x, py = this.player.y;
-    this.saci.setPosition(px, py + 3 - p.lift);
-    this.saci.setScale(p.sx, p.sy);
-    this.saci.setAngle(moving ? vx * 7 : 0);
-    this.saci.setDepth(py);
-    this.player.setScale(p.shadow);
-    if (landed && moving) this.dustFx.emitParticleAt(px, py, 3);
+    if (vx !== 0 && this.hero.anim !== 'snake') img.setFlipX(vx < 0);
 
-    const dir = this.saci.flipX ? -1 : 1;
-    this.smoke.setPosition(px + dir * 24, this.saci.y - 56);
+    switch (this.hero.anim) {
+      case 'hop': {
+        const before = Math.floor(this.animT / Math.PI);
+        this.animT += dt * (moving ? 11 : 4);
+        const p = hop(this.animT, moving ? 16 : 5);
+        img.setPosition(px, py + 3 - p.lift).setScale(p.sx, p.sy).setAngle(moving ? vx * 7 : 0);
+        this.player.setScale(p.shadow);
+        if (Math.floor(this.animT / Math.PI) !== before && moving) this.dustFx.emitParticleAt(px, py, 3);
+        break;
+      }
+      case 'run': {
+        const before = Math.floor(this.animT / Math.PI);
+        this.animT += dt * (moving ? 15 : 3);
+        const b = Math.abs(Math.sin(this.animT));
+        const lift = moving ? b * 7 : (Math.sin(this.animT) + 1) * 0.8;
+        const sq = moving ? (1 - b) * 0.07 : 0;
+        img.setPosition(px, py + 3 - lift).setScale(1 + sq, 1 - sq).setAngle(moving ? vx * 9 + Math.sin(this.animT) * 3 : 0);
+        this.player.setScale(1 - b * 0.12);
+        if (Math.floor(this.animT / Math.PI) !== before && moving) this.dustFx.emitParticleAt(px, py, 2);
+        break;
+      }
+      case 'float': {
+        this.animT += dt;
+        const lift = 12 + Math.sin(this.animT * 3) * 5;
+        img.setPosition(px, py + 6 - lift).setAngle(Math.sin(this.animT * 2) * 4 + (moving ? vx * 8 : 0));
+        this.player.setScale(0.75 + Math.sin(this.animT * 3) * 0.06);
+        if (this.clock - this.lastRipple > (moving ? 160 : 500)) {
+          this.lastRipple = this.clock;
+          this.rippleFx.emitParticleAt(px + Phaser.Math.Between(-8, 8), py, 1);
+        }
+        break;
+      }
+      case 'snake': {
+        this.animT += dt;
+        const head = this.trail[0];
+        if (Math.hypot(px - head.x, py - head.y) > 3) {
+          this.trail.unshift({ x: px, y: py });
+          if (this.trail.length > 90) this.trail.pop();
+        }
+        const wave = (i: number) => Math.sin(this.animT * 8 - i * 0.6) * 3;
+        img.setPosition(px, py - 14 + wave(0)).setRotation(Math.atan2(this.dirY, this.dirX)).setFlipY(this.dirX < 0);
+        this.segs.forEach((s, i) => {
+          const p = this.trail[Math.min((i + 1) * 5, this.trail.length - 1)];
+          s.setPosition(p.x, p.y - 14 + wave(i + 1)).setDepth(p.y);
+          s.setScale((1.15 - i * 0.07) * (1 + Math.sin(this.animT * 14 + i) * 0.08));
+        });
+        this.player.setScale(0.8);
+        break;
+      }
+    }
+    img.setDepth(py + 0.5);
+
+    if (this.smoke) {
+      const dir = img.flipX ? -1 : 1;
+      this.smoke.setPosition(px + dir * 24, img.y - 56);
+    }
 
     const blink = this.clock < this.invulnUntil && Math.floor(this.clock / 80) % 2 === 0;
-    this.saci.setAlpha(blink ? 0.4 : 1);
+    img.setAlpha(blink ? 0.4 : 1);
   }
 
   // ---------------------------------------------------------------- inimigos
@@ -253,10 +395,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private pickKind(): EnemyKind {
-    const t = this.elapsed, r = Math.random();
-    if (t < 45) return KINDS.formiga;
-    if (t < 150) return r < 0.65 ? KINDS.formiga : KINDS.capivara;
-    return r < 0.5 ? KINDS.formiga : r < 0.8 ? KINDS.capivara : KINDS.cipo;
+    let table = WAVES[0][1];
+    for (const [t, tb] of WAVES) if (this.elapsed >= t) table = tb;
+    let r = Math.random() * table.reduce((a, [, w]) => a + w, 0);
+    for (const [k, w] of table) if ((r -= w) <= 0) return k;
+    return table[0][0];
   }
 
   private ringPoint() {
@@ -276,15 +419,36 @@ export class GameScene extends Phaser.Scene {
     e.setOrigin(0.5, kind.originY);
     e.setScale(1).setAngle(0).setAlpha(0);
     e.kind = kind;
-    e.hp = kind.boss ? kind.hp : kind.hp * (1 + this.elapsed / 150);
+    e.hp = kind.boss ? kind.hp : kind.elite ? kind.hp * (1 + this.elapsed / 600) : kind.hp * (1 + this.elapsed / 150);
+    e.maxHp = e.hp;
     e.seed = Math.random() * 10;
     e.lastWhirl = -1000;
-    e.flashing = false;
+    e.lastFire = -1000;
+    e.tintState = '';
+    e.confusedUntil = 0;
+    e.charmedUntil = 0;
+    e.charmTarget = null;
+    e.nextShot = this.clock + 1000 + Math.random() * 1500;
+    e.windUntil = 0;
+    e.dashUntil = 0;
+    e.nextDash = this.clock + 1500;
     e.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
     const r = kind.radius;
     (e.body as Phaser.Physics.Arcade.Body).setCircle(r, e.width / 2 - r, e.height * kind.originY - 2 * r);
     this.tweens.add({ targets: e, alpha: 1, duration: 250 });
     return e;
+  }
+
+  private spawnElite(announce: boolean) {
+    const p = this.ringPoint();
+    const e = this.spawnEnemy(KINDS.lobisomem, p.x, p.y);
+    if (!e) return;
+    if (!this.boss || !this.boss.active) this.boss = e;
+    if (announce) {
+      this.banner('O LOBISOMEM ESTÁ À SOLTA!', '#ffb36b');
+      sound.boss();
+      this.cameras.main.shake(400, 0.005);
+    }
   }
 
   private spawnBoss() {
@@ -327,23 +491,27 @@ export class GameScene extends Phaser.Scene {
 
   private killEnemy(e: Enemy) {
     const x = e.x, y = e.y - e.kind.radius;
+    const big = e.kind.boss || e.kind.elite;
     this.kills++;
-    this.deathFx.emitParticleAt(x, y, e.kind.boss ? 40 : 6);
+    this.deathFx.emitParticleAt(x, y, big ? 40 : 6);
     sound.kill();
     if (e.kind.xp > 0) this.dropGem(x, y, e.kind.xp);
     if (Math.random() < 0.06 * this.stats.goldMult) this.dropCoin(x, y);
+    for (let i = 0; i < (e.kind.gold ?? 0); i++) this.dropCoin(x + Phaser.Math.Between(-70, 70), y + Phaser.Math.Between(-70, 70));
     e.disableBody(true, true);
-    if (e.kind.boss) {
-      for (let i = 0; i < 40; i++) this.dropCoin(x + Phaser.Math.Between(-80, 80), y + Phaser.Math.Between(-80, 80));
-      this.boss = null;
-      this.cameras.main.shake(600, 0.01);
-      this.time.delayedCall(1400, () => this.endRun(true));
-    }
+    if (e === this.boss) this.boss = null;
+    if (big) this.cameras.main.shake(400, 0.008);
+    if (e.kind.boss) this.time.delayedCall(1400, () => this.endRun(true));
   }
 
   private onPlayerHit(e: Enemy) {
-    if (!e.active || this.over || this.paused || this.clock < this.invulnUntil) return;
-    this.hp -= e.kind.damage;
+    if (!e.active || this.clock < e.charmedUntil) return;
+    this.damagePlayer(e.kind.damage);
+  }
+
+  private damagePlayer(dmg: number) {
+    if (this.over || this.paused || this.clock < this.invulnUntil) return;
+    this.hp -= dmg;
     sound.hurt();
     this.invulnUntil = this.clock + 600;
     this.cameras.main.shake(90, 0.004);
@@ -358,7 +526,7 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.flash(400, 255, 230, 140);
       for (const obj of this.enemies.getChildren()) {
         const en = obj as Enemy;
-        if (en.active && !en.kind.boss && Phaser.Math.Distance.Between(en.x, en.y, this.player.x, this.player.y) < 320) this.hitEnemy(en, 9999);
+        if (en.active && !en.kind.boss && !en.kind.elite && Phaser.Math.Distance.Between(en.x, en.y, this.player.x, this.player.y) < 320) this.hitEnemy(en, 9999);
       }
       return;
     }
@@ -368,39 +536,89 @@ export class GameScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- armas
 
+  private updateTrapsAndFlames(dt: number) {
+    const px = this.player.x, py = this.player.y;
+    const w = this.stats.weapons;
+
+    // Pegadas Trocadas: deixa pegadas viradas para trás
+    if (w.trap > 0) {
+      const tp = trap(w.trap);
+      this.trapAcc += dt * 1000;
+      if (this.trapAcc >= tp.interval && this.traps.length < tp.max) {
+        this.trapAcc = 0;
+        const img = this.add.image(px - this.dirX * 22, py - this.dirY * 22, 'footprint').setDepth(3)
+          .setRotation(Math.atan2(this.dirY, this.dirX) + Math.PI / 2).setScale(0);
+        this.tweens.add({ targets: img, scale: 1, duration: 200, ease: 'back.out' });
+        this.traps.push({ img, born: this.clock, fired: false });
+      }
+    }
+    this.traps = this.traps.filter((t) => {
+      const age = this.clock - t.born;
+      const life = trap(Math.max(1, w.trap)).life;
+      if (age > life) { t.img.destroy(); return false; }
+      if (age > life - 600) t.img.setAlpha((life - age) / 600);
+      return true;
+    });
+
+    // Rastro de Fogo
+    if (w.fire > 0) {
+      const tail = this.hero.anim === 'snake' ? this.trail[Math.min(45, this.trail.length - 1)] : { x: px, y: py };
+      if (Math.hypot(tail.x - this.lastFlameX, tail.y - this.lastFlameY) > 26) {
+        this.lastFlameX = tail.x;
+        this.lastFlameY = tail.y;
+        const img = this.add.image(tail.x, tail.y + 4, 'flame').setOrigin(0.5, 0.9).setBlendMode(Phaser.BlendModes.ADD).setDepth(tail.y);
+        this.flames.push({ img, born: this.clock });
+        if (this.flames.length > 45) this.flames.shift()!.img.destroy();
+      }
+    }
+    const fl = fire(Math.max(1, w.fire));
+    this.flames = this.flames.filter((f) => {
+      const age = this.clock - f.born;
+      if (age > fl.life) { f.img.destroy(); return false; }
+      const fade = age > fl.life - 400 ? (fl.life - age) / 400 : 1;
+      f.img.setScale(0.9 + Math.sin(this.clock * 0.03 + f.born) * 0.12, 1 + Math.sin(this.clock * 0.025 + f.born) * 0.18).setAlpha(fade);
+      return true;
+    });
+  }
+
   private updateWeaponsAndEnemies(dt: number) {
-    const px = this.player.x, py = this.player.y, cy = py - BODY_Y;
+    const px = this.player.x, py = this.player.y, cy = py - this.hero.bodyY;
     const mult = this.stats.damageMult;
+    const w = this.stats.weapons;
 
     // Redemoinho
-    const w = whirl(this.stats.whirlLevel);
-    while (this.orbs.length < w.orbs) this.orbs.push(this.add.image(px, cy, 'whirl').setBlendMode(Phaser.BlendModes.ADD));
-    this.whirlAngle += w.spin * dt;
+    const wh = whirl(w.whirl);
     const orbPos: { x: number; y: number }[] = [];
-    this.orbs.forEach((o, i) => {
-      const a = this.whirlAngle + (i / this.orbs.length) * Math.PI * 2;
-      o.setPosition(px + Math.cos(a) * w.radius, cy + Math.sin(a) * w.radius * 0.8);
-      o.rotation += 12 * dt;
-      o.setDepth(o.y + BODY_Y + 10);
-      orbPos.push({ x: o.x, y: o.y });
-    });
+    if (w.whirl > 0) {
+      while (this.orbs.length < wh.orbs) this.orbs.push(this.add.image(px, cy, 'whirl').setBlendMode(Phaser.BlendModes.ADD));
+      this.whirlAngle += wh.spin * dt;
+      this.orbs.forEach((o, i) => {
+        const a = this.whirlAngle + (i / this.orbs.length) * Math.PI * 2;
+        o.setPosition(px + Math.cos(a) * wh.radius, cy + Math.sin(a) * wh.radius * 0.8);
+        o.rotation += 12 * dt;
+        o.setDepth(o.y + 40);
+        orbPos.push({ x: o.x, y: o.y });
+      });
+    }
 
     // Assobio
     let pulseR = 0;
     let pulseDmg = 0;
-    if (this.stats.pulseLevel > 0) {
-      const p = pulse(this.stats.pulseLevel);
+    if (w.pulse > 0) {
+      const p = pulse(w.pulse);
       this.pulseAcc += dt * 1000;
       if (this.pulseAcc >= p.cooldown) {
         this.pulseAcc = 0;
         pulseR = p.radius;
         pulseDmg = p.damage * mult;
         sound.pulse();
-        const ring = this.add.circle(px, cy, p.radius, 0xaef3ff, 0.12).setStrokeStyle(6, 0xaef3ff, 0.9)
-          .setBlendMode(Phaser.BlendModes.ADD).setDepth(Z.vignette - 5).setScale(0.15);
-        this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 420, ease: 'cubic.out', onComplete: () => ring.destroy() });
+        this.ring(px, cy, p.radius, 0xaef3ff);
       }
     }
+
+    const fl = fire(Math.max(1, w.fire));
+    const flameDmg = fl.damage * mult;
+    const fired: Trap[] = [];
 
     for (const obj of this.enemies.getChildren()) {
       const e = obj as Enemy;
@@ -409,44 +627,60 @@ export class GameScene extends Phaser.Scene {
       const dx = px - e.x, dy = py - e.y;
       const d = Math.hypot(dx, dy) || 1;
 
-      if (d > 1200 && !e.kind.boss) {
+      if (d > 1200 && !e.kind.boss && !e.kind.elite) {
         const p = this.ringPoint();
         e.setPosition(p.x, p.y);
         continue;
       }
 
-      e.setVelocity((dx / d) * e.kind.speed, (dy / d) * e.kind.speed);
-      e.setFlipX(dx < 0);
-      const wob = Math.sin(this.clock * 0.014 + e.seed);
-      e.setScale(1 - wob * 0.05, 1 + wob * 0.06).setAngle(wob * 5).setDepth(e.y);
+      const charmed = this.clock < e.charmedUntil;
+      this.steer(e, dx / d, dy / d, d, charmed, mult);
 
-      if (this.clock - e.lastWhirl > 350) {
-        const reach = 18 + e.kind.radius;
-        for (const o of orbPos) {
-          if ((o.x - ex) ** 2 + (o.y - ey) ** 2 < reach * reach) {
-            e.lastWhirl = this.clock;
-            if (!e.kind.boss) e.setPosition(e.x - (dx / d) * 12, e.y - (dy / d) * 12);
-            this.hitEnemy(e, w.damage * mult);
-            break;
+      if (!charmed) {
+        if (orbPos.length && this.clock - e.lastWhirl > 350) {
+          const reach = 18 + e.kind.radius;
+          for (const o of orbPos) {
+            if ((o.x - ex) ** 2 + (o.y - ey) ** 2 < reach * reach) {
+              e.lastWhirl = this.clock;
+              if (!e.kind.boss && !e.kind.elite) e.setPosition(e.x - (dx / d) * 12, e.y - (dy / d) * 12);
+              this.hitEnemy(e, wh.damage * mult);
+              break;
+            }
+          }
+        }
+        if (!e.active) continue;
+
+        if (pulseR > 0 && (ex - px) ** 2 + (ey - cy) ** 2 < (pulseR + e.kind.radius) ** 2) this.hitEnemy(e, pulseDmg);
+        if (!e.active) continue;
+
+        if (this.flames.length && this.clock - e.lastFire > fl.tick) {
+          const rr = (fl.radius + e.kind.radius) ** 2;
+          for (const f of this.flames) {
+            if ((f.img.x - e.x) ** 2 + (f.img.y - e.y) ** 2 < rr) {
+              e.lastFire = this.clock;
+              this.hitEnemy(e, flameDmg);
+              break;
+            }
+          }
+        }
+        if (!e.active) continue;
+
+        for (const t of this.traps) {
+          if (!t.fired && (t.img.x - e.x) ** 2 + (t.img.y - e.y) ** 2 < (24 + e.kind.radius) ** 2) {
+            t.fired = true;
+            fired.push(t);
           }
         }
       }
-      if (!e.active) continue;
 
-      if (pulseR > 0 && (ex - px) ** 2 + (ey - cy) ** 2 < (pulseR + e.kind.radius) ** 2) this.hitEnemy(e, pulseDmg);
-      if (!e.active) continue;
-
-      const flash = this.clock < e.flashUntil;
-      if (flash !== e.flashing) {
-        e.flashing = flash;
-        if (flash) e.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
-        else e.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
-      }
+      this.applyTint(e, charmed);
     }
 
+    if (fired.length) this.explodeTraps(fired);
+
     // Folhas Afiadas
-    if (this.stats.leafLevel > 0) {
-      const l = leaf(this.stats.leafLevel);
+    if (w.leaf > 0) {
+      const l = leaf(w.leaf);
       this.leafAcc += dt * 1000;
       if (this.leafAcc >= l.cooldown) {
         const target = this.nearestEnemy(px, py, 620);
@@ -460,18 +694,159 @@ export class GameScene extends Phaser.Scene {
         }
       }
     }
+
+    // Canto da Iara
+    if (w.note > 0) {
+      const n = note(w.note);
+      this.noteAcc += dt * 1000;
+      if (this.noteAcc >= n.cooldown) {
+        const targets = this.nearestEnemies(px, py, 650, n.count);
+        if (targets.length) {
+          this.noteAcc = 0;
+          targets.forEach((t, i) => this.fireNote(px, cy, t, n.speed, n.damage * mult, n.charm, n.charmTime, i));
+        }
+      }
+    }
   }
 
-  private nearestEnemy(x: number, y: number, maxDist: number): Enemy | null {
+  /** Decide para onde cada inimigo anda, conforme o tipo e o estado (encantado, confuso). */
+  private steer(e: Enemy, tx: number, ty: number, d: number, charmed: boolean, mult: number) {
+    let speed = e.kind.speed;
+    let lift = 0;
+    if (charmed) {
+      let t = e.charmTarget;
+      if (!t || !t.active || this.clock < t.charmedUntil) {
+        t = this.nearestEnemy(e.x, e.y, 700, e);
+        e.charmTarget = t;
+      }
+      if (t) {
+        const ddx = t.x - e.x, ddy = t.y - e.y, dd = Math.hypot(ddx, ddy) || 1;
+        tx = ddx / dd; ty = ddy / dd;
+        speed *= 1.3;
+        if (dd < e.kind.radius + t.kind.radius + 10 && this.clock - e.lastCharmHit > 400) {
+          e.lastCharmHit = this.clock;
+          this.hitEnemy(t, (e.kind.damage * 2 + 6) * mult);
+        }
+      } else {
+        speed = 0;
+      }
+    } else if (this.clock < e.confusedUntil) {
+      tx = -tx; ty = -ty;
+      speed *= 0.7;
+    } else {
+      switch (e.kind.move) {
+        case 'zigzag': {
+          const s = Math.sin(this.clock * 0.006 + e.seed * 3) * 1.1;
+          const nx = tx - ty * s, ny = ty + tx * s, l = Math.hypot(nx, ny) || 1;
+          tx = nx / l; ty = ny / l;
+          break;
+        }
+        case 'hop': {
+          const ph = (this.clock * 0.001 + e.seed) % 1.1;
+          if (ph > 0.45) speed = 0;
+          else { lift = Math.sin((ph / 0.45) * Math.PI); speed *= 0.4 + lift; }
+          break;
+        }
+        case 'ranged': {
+          if (d < 230) { tx = -tx; ty = -ty; } else if (d < 330) {
+            const s = e.seed > 5 ? 1 : -1;
+            const nx = -ty * s, ny = tx * s;
+            tx = nx; ty = ny; speed *= 0.6;
+          }
+          if (d < 560 && this.clock > e.nextShot) {
+            e.nextShot = this.clock + 2000 + Math.random() * 1200;
+            this.enemyShoot(e);
+          }
+          break;
+        }
+        case 'charge': {
+          if (this.clock < e.windUntil) speed = 0;
+          else if (this.clock < e.dashUntil) { tx = e.dashX; ty = e.dashY; speed *= 3.4; }
+          else if (d < 480 && this.clock > e.nextDash) {
+            e.windUntil = this.clock + 650;
+            e.dashUntil = e.windUntil + 650;
+            e.dashX = tx; e.dashY = ty;
+            e.nextDash = e.dashUntil + 2600;
+            speed = 0;
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    }
+    e.setVelocity(tx * speed, ty * speed);
+    if (speed > 0) e.setFlipX(tx < 0);
+    if (e.kind.move === 'hop' && !charmed) {
+      e.setScale(1 - lift * 0.08, 1 + lift * 0.16).setAngle(0);
+    } else {
+      const wob = Math.sin(this.clock * (e.kind.move === 'zigzag' ? 0.03 : 0.014) + e.seed);
+      e.setScale(1 - wob * 0.05, 1 + wob * 0.06).setAngle(wob * 5);
+    }
+    e.setDepth(e.y);
+  }
+
+  private applyTint(e: Enemy, charmed: boolean) {
+    const state = this.clock < e.flashUntil ? 'flash'
+      : charmed ? 'charm'
+        : this.clock < e.confusedUntil ? 'confused'
+          : this.clock < e.windUntil ? 'wind' : '';
+    if (state === e.tintState) return;
+    e.tintState = state;
+    if (state === 'flash') e.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+    else if (state === 'charm') e.setTint(0xff9ad8).setTintMode(Phaser.TintModes.MULTIPLY);
+    else if (state === 'confused') e.setTint(0xa8ff9a).setTintMode(Phaser.TintModes.MULTIPLY);
+    else if (state === 'wind') e.setTint(0xff5050).setTintMode(Phaser.TintModes.MULTIPLY);
+    else e.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
+  }
+
+  private ring(x: number, y: number, radius: number, color: number) {
+    const r = this.add.circle(x, y, radius, color, 0.12).setStrokeStyle(6, color, 0.9)
+      .setBlendMode(Phaser.BlendModes.ADD).setDepth(Z.vignette - 5).setScale(0.15);
+    this.tweens.add({ targets: r, scale: 1, alpha: 0, duration: 420, ease: 'cubic.out', onComplete: () => r.destroy() });
+  }
+
+  private explodeTraps(list: Trap[]) {
+    const tp = trap(Math.max(1, this.stats.weapons.trap));
+    const dmg = tp.damage * this.stats.damageMult;
+    sound.trap();
+    for (const t of list) {
+      const x = t.img.x, y = t.img.y;
+      this.ring(x, y - 10, tp.radius, 0x9dff6a);
+      this.dustFx.emitParticleAt(x, y, 6);
+      for (const obj of this.enemies.getChildren()) {
+        const e = obj as Enemy;
+        if (!e.active || (e.x - x) ** 2 + (e.y - y) ** 2 > (tp.radius + e.kind.radius) ** 2) continue;
+        e.confusedUntil = this.clock + (e.kind.boss || e.kind.elite ? tp.confuse / 3 : tp.confuse);
+        this.hitEnemy(e, dmg);
+      }
+      t.born = -1e9; // some no próximo quadro
+    }
+  }
+
+  private nearestEnemy(x: number, y: number, maxDist: number, exclude?: Enemy): Enemy | null {
     let best: Enemy | null = null;
     let bestD = maxDist * maxDist;
     for (const obj of this.enemies.getChildren()) {
       const e = obj as Enemy;
-      if (!e.active) continue;
+      if (!e.active || e === exclude || this.clock < e.charmedUntil) continue;
       const d = (e.x - x) ** 2 + (e.y - y) ** 2;
       if (d < bestD) { bestD = d; best = e; }
     }
     return best;
+  }
+
+  private nearestEnemies(x: number, y: number, maxDist: number, n: number): Enemy[] {
+    const list: { e: Enemy; d: number }[] = [];
+    const max2 = maxDist * maxDist;
+    for (const obj of this.enemies.getChildren()) {
+      const e = obj as Enemy;
+      if (!e.active || this.clock < e.charmedUntil) continue;
+      const d = (e.x - x) ** 2 + (e.y - y) ** 2;
+      if (d < max2) list.push({ e, d });
+    }
+    list.sort((a, b) => a.d - b.d);
+    return list.slice(0, n).map((o) => o.e);
   }
 
   private fireLeaf(x: number, y: number, angle: number, speed: number, dmg: number, pierce: number) {
@@ -484,7 +859,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onLeafHit(s: Spr, e: Enemy) {
-    if (!s.active || !e.active) return;
+    if (!s.active || !e.active || this.clock < e.charmedUntil) return;
     const hits = s.getData('hits') as Set<Enemy>;
     if (hits.has(e)) return;
     hits.add(e);
@@ -494,7 +869,41 @@ export class GameScene extends Phaser.Scene {
     if (left <= 0) s.disableBody(true, true);
   }
 
-  private updateLeaves(dtMs: number) {
+  private fireNote(x: number, y: number, target: Enemy, speed: number, dmg: number, charm: number, charmTime: number, i: number) {
+    const s = this.notes.get(x, y, 'note') as Spr | null;
+    if (!s) return;
+    s.enableBody(true, x, y, true, true);
+    s.setDepth(Z.vignette - 6).setBlendMode(Phaser.BlendModes.ADD).setScale(0.9);
+    const a = Math.atan2(target.y - y, target.x - x) + (i % 2 ? 0.6 : -0.6);
+    s.setVelocity(Math.cos(a) * speed, Math.sin(a) * speed);
+    s.setData({ target, dmg, charm, charmTime, life: 3000, speed });
+  }
+
+  private onNoteHit(s: Spr, e: Enemy) {
+    if (!s.active || !e.active || this.clock < e.charmedUntil) return;
+    s.disableBody(true, true);
+    this.hitEnemy(e, s.getData('dmg'));
+    if (e.active && !e.kind.boss && !e.kind.elite && Math.random() < (s.getData('charm') as number)) {
+      e.charmedUntil = this.clock + (s.getData('charmTime') as number);
+      e.charmTarget = null;
+      sound.charm();
+      this.hitFx.emitParticleAt(e.x, e.y - e.kind.radius, 6);
+    }
+  }
+
+  private enemyShoot(e: Enemy) {
+    const x = e.x, y = e.y - e.kind.radius;
+    const s = this.spits.get(x, y, 'spit') as Img | null;
+    if (!s) return;
+    const tx = this.player.x, ty = this.player.y - this.hero.bodyY * 0.6;
+    const a = Math.atan2(ty - y, tx - x);
+    s.setActive(true).setVisible(true).setPosition(x, y).setDepth(Z.vignette - 6).setBlendMode(Phaser.BlendModes.ADD);
+    s.setData({ vx: Math.cos(a) * 230, vy: Math.sin(a) * 230, life: 3500 });
+    sound.enemyShot();
+  }
+
+  private updateProjectiles(dt: number) {
+    const dtMs = dt * 1000;
     for (const obj of this.leaves.getChildren()) {
       const s = obj as Spr;
       if (!s.active) continue;
@@ -502,6 +911,47 @@ export class GameScene extends Phaser.Scene {
       const life = (s.getData('life') as number) - dtMs;
       s.setData('life', life);
       if (life <= 0) s.disableBody(true, true);
+    }
+
+    // notas perseguem o alvo, fazendo curva
+    for (const obj of this.notes.getChildren()) {
+      const s = obj as Spr;
+      if (!s.active) continue;
+      const life = (s.getData('life') as number) - dtMs;
+      s.setData('life', life);
+      if (life <= 0) { s.disableBody(true, true); continue; }
+      let t = s.getData('target') as Enemy | null;
+      if (!t || !t.active || this.clock < t.charmedUntil) {
+        t = this.nearestEnemy(s.x, s.y, 500);
+        s.setData('target', t);
+      }
+      const body = s.body as Phaser.Physics.Arcade.Body;
+      const cur = Math.atan2(body.velocity.y, body.velocity.x);
+      let want = cur;
+      if (t) want = Math.atan2(t.y - t.kind.radius - s.y, t.x - s.x);
+      let diff = Phaser.Math.Angle.Wrap(want - cur);
+      diff = Phaser.Math.Clamp(diff, -6 * dt, 6 * dt);
+      const sp = s.getData('speed') as number;
+      s.setVelocity(Math.cos(cur + diff) * sp, Math.sin(cur + diff) * sp);
+      s.setAngle(Math.sin(this.clock * 0.02 + s.x) * 15);
+    }
+
+    // cuspes dos vagalumes
+    const hx = this.player.x, hy = this.player.y - this.hero.bodyY * 0.6;
+    for (const obj of this.spits.getChildren()) {
+      const s = obj as Img;
+      if (!s.active) continue;
+      s.x += (s.getData('vx') as number) * dt;
+      s.y += (s.getData('vy') as number) * dt;
+      s.setScale(1 + Math.sin(this.clock * 0.03) * 0.15);
+      const life = (s.getData('life') as number) - dtMs;
+      s.setData('life', life);
+      if ((s.x - hx) ** 2 + (s.y - hy) ** 2 < 24 * 24) {
+        this.damagePlayer(7);
+        s.setActive(false).setVisible(false);
+      } else if (life <= 0) {
+        s.setActive(false).setVisible(false);
+      }
     }
   }
 
@@ -511,7 +961,7 @@ export class GameScene extends Phaser.Scene {
     const key = xp >= 5 ? 'gem5' : xp >= 3 ? 'gem3' : 'gem1';
     const g = this.gems.get(x, y, key) as Img | null;
     if (!g) { this.gainXp(xp); return; }
-    g.setTexture(key).setActive(true).setVisible(true).setPosition(x, y).setDepth(2).setScale(0.85);
+    g.setTexture(key).setActive(true).setVisible(true).setPosition(x, y).setDepth(2).setScale(xp >= 20 ? 1.6 : 0.85);
     g.setData({ xp, pulled: false });
   }
 
@@ -523,7 +973,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updatePickups(dt: number) {
-    const px = this.player.x, py = this.player.y - BODY_Y / 2;
+    const px = this.player.x, py = this.player.y - this.hero.bodyY / 2;
     const mag2 = this.stats.magnet ** 2;
     const step = (items: Phaser.GameObjects.GameObject[], onCollect: (i: Img) => void) => {
       for (const obj of items) {
@@ -608,7 +1058,7 @@ export class GameScene extends Phaser.Scene {
       const tagColor = tag === 'NOVO' ? COLORS.green : tag === 'ATRIBUTO' ? COLORS.gray : COLORS.blue;
       const card = fix(panel(this, cx, cy, 300, 330, { radius: 24 }), 1);
       card.setInteractive({ useHandCursor: true })
-        .on('pointerover', () => card.setStrokeStyle(4, COLORS.gold).setFillStyle(COLORS.panelHi))
+        .on('pointerover', () => { card.setStrokeStyle(4, COLORS.gold).setFillStyle(COLORS.panelHi); sound.hover(); })
         .on('pointerout', () => card.setStrokeStyle(2, COLORS.stroke).setFillStyle(COLORS.panel))
         .on('pointerup', () => choose(u));
       fix(this.add.circle(cx, cy - 92, 50, tagColor, 0.18), 2);
@@ -636,6 +1086,7 @@ export class GameScene extends Phaser.Scene {
     this.over = true;
     this.physics.pause();
     const total = addGold(this.gold);
+    const unlocked = win ? recordWin() : [];
     sound.music.stop();
     if (win) sound.victory(); else sound.defeat();
     const { width: W, height: H } = this.scale;
@@ -644,7 +1095,8 @@ export class GameScene extends Phaser.Scene {
 
     fixed(this.add.rectangle(0, 0, W, H, 0x04100b, 0.75).setOrigin(0), 0);
     fixed(panel(this, W / 2, H / 2, 640, 440, { radius: 28, stroke: win ? COLORS.gold : COLORS.red }));
-    fixed(label(this, W / 2, H / 2 - 170, win ? 'A Mata está salva!' : 'O Saci caiu...', 50, win ? COLORS.goldText : '#ff7a8a', '700').setOrigin(0.5), 2);
+    const title = win ? 'A Mata está salva!' : `${this.hero.name} caiu...`;
+    fixed(label(this, W / 2, H / 2 - 170, title, 50, win ? COLORS.goldText : '#ff7a8a', '700').setOrigin(0.5), 2);
 
     const stat = (x: number, icon: string, value: string, name: string) => {
       fixed(label(this, x, H / 2 - 92, icon, 30).setOrigin(0.5), 2);
@@ -656,13 +1108,15 @@ export class GameScene extends Phaser.Scene {
     stat(W / 2 + 70, '💀', String(this.kills), 'abates');
     stat(W / 2 + 210, '🪙', `+${this.gold}`, 'ouro');
 
-    fixed(label(this, W / 2, H / 2 + 30, `Ouro guardado: ${total}`, 22, COLORS.goldText).setOrigin(0.5), 2);
+    const extra = unlocked.length ? `   ·   Nova lenda: ${unlocked.map((id) => heroById(id).name).join(', ')}!` : '';
+    fixed(label(this, W / 2, H / 2 + 30, `Ouro guardado: ${total}${extra}`, 22, COLORS.goldText).setOrigin(0.5), 2);
 
     const opts = { fixed: true, depth: D + 3 };
     const buttons: Button[] = [];
     buttons.push(button(this, W / 2, H / 2 + 100, 300, 58, '↻  Jogar de novo', () => this.scene.restart(), { ...opts, size: 24 }));
-    buttons.push(button(this, W / 2 - 80, H / 2 + 172, 220, 50, '🌳 Árvore-Mãe', () => this.scene.start('Tree'), { ...opts, color: 0xb07a2a, size: 20 }));
-    buttons.push(button(this, W / 2 + 120, H / 2 + 172, 140, 50, 'Menu', () => this.scene.start('Menu'), { ...opts, color: COLORS.gray, size: 20 }));
+    buttons.push(button(this, W / 2 - 150, H / 2 + 172, 200, 50, '🌳 Árvore-Mãe', () => this.scene.start('Tree'), { ...opts, color: 0xb07a2a, size: 19 }));
+    buttons.push(button(this, W / 2 + 50, H / 2 + 172, 180, 50, '🧙 Lendas', () => this.scene.start('Select'), { ...opts, color: COLORS.purple, size: 19 }));
+    buttons.push(button(this, W / 2 + 210, H / 2 + 172, 120, 50, 'Menu', () => this.scene.start('Menu'), { ...opts, color: COLORS.gray, size: 19 }));
     buttons.forEach((b) => b.setEnabled(false));
     this.time.delayedCall(600, () => buttons.forEach((b) => b.setEnabled(true)));
     this.input.keyboard?.once('keydown-R', () => this.scene.restart());
@@ -687,34 +1141,30 @@ export class GameScene extends Phaser.Scene {
     const g = this.hud.clear();
     const dark = 0x0b1a14;
 
-    // XP
     g.fillStyle(dark, 0.85).fillRoundedRect(20, 14, W - 40, 16, 8);
     const xpw = (W - 44) * Math.min(1, this.xp / this.xpNext);
     if (xpw > 12) g.fillStyle(COLORS.blue, 1).fillRoundedRect(22, 16, xpw, 12, 6);
 
-    // nível + vida
     g.fillStyle(dark, 0.85).fillRoundedRect(20, 42, 300, 44, 22);
-    g.fillStyle(COLORS.blue, 1).fillCircle(52, 64, 20);
+    g.fillStyle(this.hero.color, 1).fillCircle(52, 64, 20);
     g.fillStyle(0x3a1018, 1).fillRoundedRect(82, 54, 228, 20, 10);
     const hpw = 228 * Math.max(0, this.hp / this.stats.maxHp);
     if (hpw > 20) g.fillStyle(COLORS.red, 1).fillRoundedRect(82, 54, hpw, 20, 10);
     this.hudLevel.setText(String(this.level));
     this.hudHp.setText(`${Math.ceil(this.hp)} / ${this.stats.maxHp}`);
 
-    // tempo
     g.fillStyle(dark, 0.85).fillRoundedRect(W / 2 - 78, 42, 156, 44, 22);
     this.hudTime.setText(this.elapsed < BOSS_TIME ? this.fmtTime(this.elapsed) : 'CHEFE!');
 
-    // abates e ouro
     g.fillStyle(dark, 0.85).fillRoundedRect(W - 310, 42, 140, 44, 22).fillRoundedRect(W - 160, 42, 140, 44, 22);
     this.hudKills.setText(`💀 ${this.kills}`);
     this.hudGold.setText(`🪙 ${this.gold}`);
 
     if (this.boss && this.boss.active) {
-      const frac = Math.max(0, this.boss.hp / KINDS.cuca.hp);
+      const frac = Math.max(0, this.boss.hp / this.boss.maxHp);
       g.fillStyle(dark, 0.9).fillRoundedRect(W / 2 - 310, H - 46, 620, 26, 13);
-      g.fillStyle(COLORS.purple, 1).fillRoundedRect(W / 2 - 306, H - 42, Math.max(18, 612 * frac), 18, 9);
-      this.hudBoss.setText('Cuca Corrompida');
+      g.fillStyle(this.boss.kind.boss ? COLORS.purple : 0xff8a3a, 1).fillRoundedRect(W / 2 - 306, H - 42, Math.max(18, 612 * frac), 18, 9);
+      this.hudBoss.setText(this.boss.kind.name ?? '');
     } else {
       this.hudBoss.setText('');
     }

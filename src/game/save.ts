@@ -7,6 +7,9 @@ export interface SaveData {
   gold: number;
   tree: Record<string, number>;
   lastIdle: number; // quando a produção da árvore foi coletada pela última vez
+  heroes: string[]; // lendas desbloqueadas
+  hero: string; // lenda escolhida
+  wins: number;
 }
 
 let cache: SaveData | null = null;
@@ -18,10 +21,36 @@ export function getSave(): SaveData {
     if (raw) cache = JSON.parse(raw) as SaveData;
   } catch { /* save corrompido: começa do zero */ }
   if (!cache) {
-    cache = { gold: Number(localStorage.getItem(OLD_GOLD_KEY) ?? 0) || 0, tree: {}, lastIdle: Date.now() };
-    persist();
+    cache = { gold: Number(localStorage.getItem(OLD_GOLD_KEY) ?? 0) || 0, tree: {}, lastIdle: Date.now(), heroes: [], hero: 'saci', wins: 0 };
   }
+  // campos novos em saves antigos
+  cache.heroes ??= [];
+  for (const h of ['saci', 'curupira']) if (!cache.heroes.includes(h)) cache.heroes.push(h);
+  cache.hero ??= 'saci';
+  cache.wins ??= 0;
+  persist();
   return cache;
+}
+
+export function unlockHero(id: string) {
+  const s = getSave();
+  if (!s.heroes.includes(id)) s.heroes.push(id);
+  persist();
+}
+
+export function selectHero(id: string) {
+  getSave().hero = id;
+  persist();
+}
+
+/** Registra uma vitória e devolve as lendas desbloqueadas por ela. */
+export function recordWin(): string[] {
+  const s = getSave();
+  s.wins++;
+  const fresh: string[] = [];
+  if (s.wins >= 1 && !s.heroes.includes('iara')) { s.heroes.push('iara'); fresh.push('iara'); }
+  persist();
+  return fresh;
 }
 
 function persist() {
