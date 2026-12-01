@@ -7,7 +7,7 @@ import { daily, dayKey } from '../game/daily';
 import { HEROES, heroById } from '../game/heroes';
 import { accountLevel, getSave, selectHero } from '../game/save';
 import { SKINS, RARITY_COLOR } from '../game/skins';
-import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
+import { BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
 import { openGated } from '../ui/gate';
 
 interface View { name: string; avatar: string; playSeconds: number; stats: { runs: number; wins: number; kills: number; bestTime: number; bestScore: number }; skins: string[] }
@@ -59,7 +59,7 @@ export class ProfileScene extends Phaser.Scene {
   }
 
   private draw(v: View, mine: boolean) {
-    const W = this.scale.width;
+    const W = BASE_W;
     const hero = heroById(v.avatar);
     label(this, W / 2, 46, mine ? 'Meu perfil' : `Perfil de ${v.name}`, 36, COLORS.goldText, '700').setOrigin(0.5);
 

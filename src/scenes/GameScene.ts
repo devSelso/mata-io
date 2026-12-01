@@ -149,6 +149,8 @@ export class GameScene extends Phaser.Scene {
   private passXp = 0;
   private joy: { bx: number; by: number; x: number; y: number; id: number } | null = null;
   private joyGfx!: Phaser.GameObjects.Graphics;
+  private vignette!: Img;
+  private pauseBtn: (Phaser.GameObjects.Arc | Phaser.GameObjects.Text)[] = [];
   private enemySpeed = 1;
   private spawnMult = 1;
   private eliteAt = ELITE_TIME;
@@ -258,7 +260,7 @@ export class GameScene extends Phaser.Scene {
 
     this.cameras.main.setBounds(0, 0, WORLD, WORLD);
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
-    this.add.image(0, 0, 'vignette').setOrigin(0).setScrollFactor(0).setDepth(Z.vignette);
+    this.vignette = this.add.image(0, 0, 'vignette').setOrigin(0).setScrollFactor(0).setDepth(Z.vignette).setDisplaySize(this.scale.width, this.scale.height);
 
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as Record<string, Phaser.Input.Keyboard.Key>;
 
@@ -277,7 +279,7 @@ export class GameScene extends Phaser.Scene {
     this.createFx();
     sound.music.play('game');
     sound.music.setIntensity(1);
-    const refreshToggles = cornerSoundToggles(this, { fixed: true, depth: Z.hud + 2 });
+    const refreshToggles = cornerSoundToggles(this, { depth: Z.hud + 2 });
     this.input.keyboard!.on('keydown-ESC', () => this.togglePause());
     this.input.keyboard!.on('keydown-P', () => this.togglePause());
     this.setupTouch();
@@ -297,8 +299,9 @@ export class GameScene extends Phaser.Scene {
     const W = this.scale.width;
 
     const pb = this.add.circle(W - 46, 122, 26, COLORS.panel, 0.9).setStrokeStyle(2, COLORS.stroke).setScrollFactor(0).setDepth(Z.hud + 2);
-    label(this, W - 46, 122, 'II', 22, '#ffffff', '700').setOrigin(0.5).setScrollFactor(0).setDepth(Z.hud + 3);
+    const pbText = label(this, W - 46, 122, 'II', 22, '#ffffff', '700').setOrigin(0.5).setScrollFactor(0).setDepth(Z.hud + 3);
     pb.setInteractive({ useHandCursor: true }).on('pointerup', () => this.togglePause());
+    this.pauseBtn = [pb, pbText];
 
     this.input.addPointer(2);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
@@ -1489,6 +1492,21 @@ export class GameScene extends Phaser.Scene {
     this.hudKills = fx(label(this, W - 240, 64, '', 20, '#ffffff', '600').setOrigin(0.5));
     this.hudGold = fx(label(this, W - 90, 64, '', 20, COLORS.goldText, '600').setOrigin(0.5));
     this.hudBoss = fx(label(this, W / 2, this.scale.height - 66, '', 20, '#ff9ab0', '700').setOrigin(0.5));
+
+    // janela mudou de tamanho (ou celular girou): HUD acompanha as bordas
+    const onResize = () => this.layoutHud();
+    this.scale.on('resize', onResize);
+    this.events.once('shutdown', () => this.scale.off('resize', onResize));
+  }
+
+  private layoutHud() {
+    const { width: W, height: H } = this.scale;
+    this.hudTime.setX(W / 2);
+    this.hudKills.setX(W - 240);
+    this.hudGold.setX(W - 90);
+    this.hudBoss.setPosition(W / 2, H - 66);
+    this.vignette.setDisplaySize(W, H);
+    this.pauseBtn.forEach((o) => o.setX(W - 46));
   }
 
   private drawHud() {

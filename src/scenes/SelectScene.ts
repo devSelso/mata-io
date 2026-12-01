@@ -4,7 +4,7 @@ import { sound } from '../audio/sound';
 import { HEROES, unlockText, type HeroDef } from '../game/heroes';
 import { equipSkin, getSave, selectHero, spendGold, unlockHero } from '../game/save';
 import { skinById, skinsOf } from '../game/skins';
-import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
+import { BASE_H, BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
 
 interface Portrait { hero: HeroDef; img: Phaser.GameObjects.Image; segs: Phaser.GameObjects.Image[]; x: number; y: number }
 
@@ -17,7 +17,7 @@ export class SelectScene extends Phaser.Scene {
   }
 
   create() {
-    const { width: W, height: H } = this.scale;
+    const W = BASE_W, H = BASE_H;
     const save = getSave();
     this.portraits = [];
     forestBackdrop(this);

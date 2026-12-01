@@ -3,7 +3,7 @@ import { sound } from '../audio/sound';
 import { acceptFriend, addFriend, isLoggedIn, listFriends, myChallenges, removeFriend, type FriendRow } from '../game/auth';
 import { dayKey } from '../game/daily';
 import { heroById } from '../game/heroes';
-import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel, textInput } from '../ui/ui';
+import { BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel, textInput } from '../ui/ui';
 
 /** Amigos: adicionar pelo apelido, aceitar pedidos, abrir perfil e ver desafios recebidos. */
 export class FriendsScene extends Phaser.Scene {
@@ -12,7 +12,7 @@ export class FriendsScene extends Phaser.Scene {
   }
 
   async create() {
-    const W = this.scale.width;
+    const W = BASE_W;
     forestBackdrop(this);
     sound.music.play('menu');
     cornerSoundToggles(this);

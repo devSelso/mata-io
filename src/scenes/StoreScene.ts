@@ -6,7 +6,7 @@ import { addSkin, equipSkin, getSave, spendGold, spendSeeds } from '../game/save
 import { CURRENCY_ICON, goldSkinPrice, ownedGoldSkins, RARITY_COLOR, SKINS, type SkinDef } from '../game/skins';
 import { HEROES } from '../game/heroes';
 import { brl, buyWithSeeds, deliver, GOLD_TRADES, LEGENDS, NOADS, owned, priceLabel, SEED, SEED_PACKS, STARTER, type Product } from '../game/store';
-import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel, Z, type Button } from '../ui/ui';
+import { BASE_H, BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel, Z, type Button } from '../ui/ui';
 
 type Obj = Phaser.GameObjects.GameObject;
 
@@ -30,7 +30,7 @@ export class StoreScene extends Phaser.Scene {
 
   create() {
     if (needsAccount()) { this.scene.start('Login', { mode: 'signup' }); return; }
-    const { width: W } = this.scale;
+    const W = BASE_W;
     this.dynamic = [];
     this.buttons = [];
     this.modal = [];
@@ -71,7 +71,7 @@ export class StoreScene extends Phaser.Scene {
 
     this.portraits = [];
     this.tabButtons.forEach((b) => b.destroy());
-    const W = this.scale.width;
+    const W = BASE_W;
     this.tabButtons = [
       button(this, W / 2 - 160, 46, 200, 48, '💰 Moedas', () => { this.tab = 'coins'; this.refresh(); }, { color: this.tab === 'coins' ? COLORS.green : COLORS.gray, size: 20 }),
       button(this, W / 2 + 60, 46, 200, 48, '🎨 Skins', () => { this.tab = 'skins'; this.skinHero = null; this.refresh(); }, { color: this.tab === 'skins' ? COLORS.purple : COLORS.gray, size: 20 }),
@@ -96,7 +96,7 @@ export class StoreScene extends Phaser.Scene {
   // ------------------------------------------------------------ aba Skins
 
   private skinsTab() {
-    const W = this.scale.width;
+    const W = BASE_W;
     const save = getSave();
 
     // passo 1: só as 4 lendas, grandes
@@ -246,7 +246,7 @@ export class StoreScene extends Phaser.Scene {
     sound.buy();
     this.sparkle.explode(36, x, y);
     this.cameras.main.flash(150, 255, 230, 140);
-    const t = label(this, this.scale.width / 2, 120, msg, 30, COLORS.goldText, '700').setOrigin(0.5).setDepth(Z.overlay + 60);
+    const t = label(this, BASE_W / 2, 120, msg, 30, COLORS.goldText, '700').setOrigin(0.5).setDepth(Z.overlay + 60);
     this.tweens.add({ targets: t, y: 90, alpha: 0, delay: 900, duration: 700, onComplete: () => t.destroy() });
   }
 
@@ -265,7 +265,7 @@ export class StoreScene extends Phaser.Scene {
 
   private openCheckout(p: Product) {
     this.closeModal();
-    const { width: W, height: H } = this.scale;
+    const W = BASE_W, H = BASE_H;
     const D = Z.overlay;
     const m = <T extends Obj & Phaser.GameObjects.Components.Depth>(o: T, d = 1) => { this.modal.push(o); o.setDepth(D + d); return o; };
     let method: PayMethod = 'pix';

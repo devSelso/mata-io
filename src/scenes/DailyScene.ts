@@ -7,7 +7,7 @@ import {
 import { heroById } from '../game/heroes';
 import { getSave } from '../game/save';
 import { AUTH_ENABLED } from '../game/auth';
-import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
+import { BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
 
 export class DailyScene extends Phaser.Scene {
   private sparkle!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -20,7 +20,7 @@ export class DailyScene extends Phaser.Scene {
 
   create() {
     if (needsAccount()) { this.scene.start('Login', { mode: 'signup' }); return; }
-    const { width: W } = this.scale;
+    const W = BASE_W;
     const save = getSave();
     const d = daily();
     forestBackdrop(this);

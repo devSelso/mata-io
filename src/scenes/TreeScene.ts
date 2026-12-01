@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { collectIdle, getSave, idleFull, idlePending, setTreeLevel, spendGold, treeLevel } from '../game/save';
 import { currentIdleRate, TREE, treeCost, type TreeUpgrade } from '../game/tree';
-import { button, COLORS, forestBackdrop, label, panel, cornerSoundToggles, type Button } from '../ui/ui';
+import { BASE_H, BASE_W, button, COLORS, forestBackdrop, label, panel, cornerSoundToggles, type Button } from '../ui/ui';
 import { sound } from '../audio/sound';
 
 const COLS = 3;
@@ -23,7 +23,7 @@ export class TreeScene extends Phaser.Scene {
   }
 
   create() {
-    const { width: W, height: H } = this.scale;
+    const W = BASE_W, H = BASE_H;
     this.cards = [];
     this.buttons = [];
     forestBackdrop(this);

@@ -35,7 +35,8 @@ const game = new Phaser.Game({
   // ?bg = só para testes automatizados: continua rodando com a aba escondida
   ...(new URLSearchParams(location.search).has('bg') ? { disableVisibilityChange: true, fps: { forceSetTimeOut: true, target: 60 } } : {}),
   scale: {
-    mode: Phaser.Scale.FIT,
+    // EXPAND: ocupa a janela inteira (sem faixas pretas); 1280×720 é a área mínima garantida
+    mode: Phaser.Scale.EXPAND,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
   physics: {

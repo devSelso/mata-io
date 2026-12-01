@@ -7,7 +7,7 @@ import {
 import { brl } from '../game/store';
 import { SKINS } from '../game/skins';
 import { openCheckout } from '../ui/checkout';
-import { button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
+import { BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
 
 const COL_W = 136;
 const TRACK_X = 250; // onde começa a trilha (à direita das etiquetas)
@@ -28,7 +28,7 @@ export class PassScene extends Phaser.Scene {
 
   create() {
     if (needsAccount()) { this.scene.start('Login', { mode: 'signup' }); return; }
-    const { width: W } = this.scale;
+    const W = BASE_W;
     const p = pass();
     const tier = passTier();
     forestBackdrop(this);
@@ -69,8 +69,9 @@ export class PassScene extends Phaser.Scene {
     this.applyScroll();
 
     // etiquetas fixas à esquerda: o mesmo chão da mata cobre a trilha que passa por baixo
-    this.add.tileSprite(0, 232, TRACK_X - 6, 370, 'ground').setOrigin(0).setDepth(20).setTilePosition(0, 232);
-    this.add.rectangle(0, 232, TRACK_X - 6, 370, 0x06140f, 0.35).setOrigin(0).setDepth(20);
+    const left = -(this.scale.width - BASE_W) / 2; // em tela larga, cobre também a sobra à esquerda
+    this.add.tileSprite(left, 232, TRACK_X - 6 - left, 370, 'ground').setOrigin(0).setDepth(20).setTilePosition(left, 232);
+    this.add.rectangle(left, 232, TRACK_X - 6 - left, 370, 0x06140f, 0.35).setOrigin(0).setDepth(20);
     panel(this, 122, ROW_FREE, 200, 142, { radius: 20 }).setDepth(21);
     label(this, 122, ROW_FREE - 14, 'Grátis', 24, COLORS.text, '700').setOrigin(0.5).setDepth(22);
     label(this, 122, ROW_FREE + 18, 'para todos', 15, COLORS.sub, '400').setOrigin(0.5).setDepth(22);
@@ -98,7 +99,7 @@ export class PassScene extends Phaser.Scene {
 
     // arrastar / rodinha do mouse
     this.input.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
-      if (ptr.y > 236 && ptr.y < 600) { this.dragStart = { x: ptr.x, scroll: this.scrollX }; this.dragged = false; }
+      if (ptr.worldY > 236 && ptr.worldY < 600) { this.dragStart = { x: ptr.x, scroll: this.scrollX }; this.dragged = false; }
     });
     this.input.on('pointermove', (ptr: Phaser.Input.Pointer) => {
       if (!this.dragStart || !ptr.isDown) return;

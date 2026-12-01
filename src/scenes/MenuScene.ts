@@ -6,7 +6,7 @@ import { pendingRewards } from '../game/daily';
 import { passPending } from '../game/pass';
 import { HEROES, heroById, type HeroDef } from '../game/heroes';
 import { skinById } from '../game/skins';
-import { button, COLORS, cornerSoundToggles, forestBackdrop, IS_TOUCH, label, panel } from '../ui/ui';
+import { BASE_H, BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, IS_TOUCH, label, panel } from '../ui/ui';
 import { sound } from '../audio/sound';
 import { needsAccount, openGated } from '../ui/gate';
 
@@ -22,7 +22,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create() {
-    const { width: W, height: H } = this.scale;
+    const W = BASE_W, H = BASE_H;
     forestBackdrop(this);
     sound.music.play('menu');
 

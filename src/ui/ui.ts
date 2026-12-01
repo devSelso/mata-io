@@ -44,7 +44,7 @@ export function label(
   // no celular a tela inteira encolhe: textos pequenos crescem para continuar legíveis
   const sz = IS_TOUCH && size < 18 ? Math.round(size * 1.15 + 1) : size;
   return scene.add
-    .text(x, y, s, { fontFamily: FONT, fontSize: `${sz}px`, fontStyle: weight, color })
+    .text(x, y, s, { fontFamily: FONT, fontSize: `${sz}px`, fontStyle: weight, color, resolution: TEXT_RES })
     .setShadow(0, 2, 'rgba(0,0,0,0.55)', 6, false, true);
 }
 
@@ -127,18 +127,43 @@ export function soundToggles(scene: Phaser.Scene, x: number, y: number, o: { fix
   return () => { r1(); r2(); };
 }
 
-/** Música e efeitos sempre no mesmo lugar: canto inferior esquerdo, em todas as telas. */
-export function cornerSoundToggles(scene: Phaser.Scene, o: { fixed?: boolean; depth?: number } = {}) {
-  return soundToggles(scene, 46, scene.scale.height - 40, { depth: Z.hud + 2, ...o });
+/** Música e efeitos sempre no mesmo lugar: canto inferior esquerdo da tela, em todas as telas. */
+export function cornerSoundToggles(scene: Phaser.Scene, o: { depth?: number } = {}) {
+  return soundToggles(scene, 46, scene.scale.height - 40, { depth: Z.hud + 2, ...o, fixed: true });
 }
 
-/** Fundo de cena: chão da mata + vinheta. */
-export function forestBackdrop(scene: Phaser.Scene) {
-  const { width: W, height: H } = scene.scale;
-  scene.add.tileSprite(0, 0, W, H, 'ground').setOrigin(0);
-  scene.add.image(0, 0, 'vignette').setOrigin(0).setDepth(Z.vignette);
-  scene.add.rectangle(0, 0, W, H, 0x06140f, 0.35).setOrigin(0);
+/**
+ * Tamanho de referência das telas. O jogo preenche a janela inteira (escala EXPAND):
+ * os menus são montados neste quadro 1280×720 e ficam centralizados; o fundo vai até a borda.
+ */
+export const BASE_W = 1280;
+export const BASE_H = 720;
+
+/** Centraliza o quadro 1280×720 dos menus na tela, qualquer que seja o formato da janela. */
+export function centerMenu(scene: Phaser.Scene) {
+  const apply = () => {
+    const { width, height } = scene.scale;
+    scene.cameras.main.setScroll(-(width - BASE_W) / 2, -(height - BASE_H) / 2);
+  };
+  apply();
+  // janela mudou de tamanho (ou celular girou): remonta a tela no novo formato
+  const onResize = () => scene.time.delayedCall(60, () => { if (scene.scene.isActive()) scene.scene.restart(); });
+  scene.scale.on('resize', onResize);
+  scene.events.once('shutdown', () => scene.scale.off('resize', onResize));
 }
+
+/** Fundo de cena: chão da mata + vinheta, cobrindo a janela inteira. */
+export function forestBackdrop(scene: Phaser.Scene) {
+  centerMenu(scene);
+  const { width: W, height: H } = scene.scale;
+  const x0 = -(W - BASE_W) / 2, y0 = -(H - BASE_H) / 2;
+  scene.add.tileSprite(x0, y0, W, H, 'ground').setOrigin(0).setTilePosition(x0, y0);
+  scene.add.image(0, 0, 'vignette').setOrigin(0).setScrollFactor(0).setDisplaySize(W, H).setDepth(Z.vignette);
+  scene.add.rectangle(x0, y0, W, H, 0x06140f, 0.35).setOrigin(0);
+}
+
+/** Textos desenhados na densidade real da tela (ficam nítidos mesmo com o jogo esticado). */
+export const TEXT_RES = Math.min(3, Math.max(1, Math.ceil((window.devicePixelRatio || 1) * 1.5)));
 
 /** Campo de texto HTML por cima do jogo (teclado do celular funciona). */
 export function textInput(
