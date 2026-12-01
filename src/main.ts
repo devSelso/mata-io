@@ -79,3 +79,9 @@ if (import.meta.env.DEV) {
     Object.assign(window, { __auth: auth, __save: save });
   });
 }
+
+// Monitoramento de erros: só com VITE_SENTRY_DSN no .env (arquivo separado, não pesa para quem não usa)
+const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN as string | undefined;
+if (SENTRY_DSN) {
+  void import('./monitor').then(({ startMonitor }) => startMonitor(SENTRY_DSN)).catch(() => undefined);
+}

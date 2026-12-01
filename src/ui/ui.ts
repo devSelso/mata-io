@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { sound } from '../audio/sound';
+import { cloudBadge } from './cloud';
 
 export const FONT = 'Fredoka, system-ui, sans-serif';
 
@@ -166,6 +167,7 @@ export function forestBackdrop(scene: Phaser.Scene) {
   scene.add.tileSprite(x0, y0, W, H, 'ground').setOrigin(0).setTilePosition(x0, y0);
   scene.add.image(0, 0, 'vignette').setOrigin(0).setScrollFactor(0).setDisplaySize(W, H).setDepth(Z.vignette);
   scene.add.rectangle(x0, y0, W, H, 0x06140f, 0.35).setOrigin(0);
+  cloudBadge(scene);
 }
 
 /** Textos desenhados na densidade real da tela (ficam nítidos mesmo com o jogo esticado). */

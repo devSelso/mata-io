@@ -12,6 +12,8 @@ const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 export const AUTH_ENABLED = !!(URL && KEY);
+// veio pelo link "criar senha nova" do e-mail? (ler antes do Supabase limpar o endereço)
+let recovering = /type=recovery/.test(location.hash);
 const sb: SupabaseClient | null = AUTH_ENABLED ? createClient(URL!, KEY!) : null;
 
 /** Cliente do Supabase (economia e outras chamadas ao servidor). */
@@ -35,6 +37,21 @@ let myProfile: Profile | null = null;
 let pushTimer: number | null = null;
 
 export const USERNAME_RULE = /^[a-zA-Z0-9_]{3,16}$/;
+export const PASSWORD_MIN = 8;
+
+/** Entrou pelo link de "esqueci minha senha": precisa criar a senha nova. */
+export function inPasswordRecovery() {
+  return recovering && !!session;
+}
+
+/** Troca a senha da conta logada (usado no link de recuperação). */
+export async function updatePassword(password: string) {
+  if (!sb) return 'Contas ainda não configuradas.';
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) return ptError(error.message);
+  recovering = false;
+  return null;
+}
 
 export function isLoggedIn() {
   return !!session;
@@ -62,12 +79,21 @@ export async function initAuth() {
   if (!sb) return;
   const { data } = await sb.auth.getSession();
   session = data.session;
-  sb.auth.onAuthStateChange((_e, s) => { session = s; });
+  sb.auth.onAuthStateChange((ev, s) => {
+    session = s;
+    if (ev === 'PASSWORD_RECOVERY') recovering = true;
+  });
   if (session) await afterLogin();
   setPersistHook(() => schedulePush());
 }
 
+/** Liga os erros do Sentry à conta (só o id aleatório). */
+function tagMonitor(id: string | null) {
+  if (import.meta.env.VITE_SENTRY_DSN) void import('../monitor').then((m) => m.setMonitorUser(id)).catch(() => undefined);
+}
+
 async function afterLogin() {
+  tagMonitor(session?.user.id ?? null);
   localStorage.setItem('ldm_auth_choice', 'account');
   await loadMyProfile();
   const local = getSave();
@@ -84,7 +110,10 @@ function ptError(msg: string) {
   if (/invalid login/i.test(msg)) return 'E-mail ou senha incorretos.';
   if (/email not confirmed/i.test(msg)) return 'Confirme seu e-mail pelo link que enviamos.';
   if (/already registered|already exists/i.test(msg)) return 'Este e-mail já tem conta. Tente entrar.';
-  if (/password/i.test(msg)) return 'A senha precisa ter pelo menos 6 caracteres.';
+  if (/captcha/i.test(msg)) return 'Confirme que você não é um robô e tente de novo.';
+  if (/same.*password|different from the old/i.test(msg)) return 'A senha nova precisa ser diferente da antiga.';
+  if (/pwned|leaked|compromised|weak/i.test(msg)) return 'Essa senha apareceu em vazamentos. Escolha outra.';
+  if (/password/i.test(msg)) return `A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`;
   if (/rate|too many/i.test(msg)) return 'Muitas tentativas. Espere um pouco.';
   return 'Não deu certo agora. Tente de novo.';
 }
@@ -96,29 +125,29 @@ export async function usernameAvailable(username: string) {
 }
 
 /** Cria a conta. Devolve null se deu certo, ou a mensagem de erro. needsConfirm = precisa confirmar o e-mail. */
-export async function signUp(email: string, password: string, username: string): Promise<{ error: string | null; needsConfirm: boolean }> {
+export async function signUp(email: string, password: string, username: string, captchaToken?: string): Promise<{ error: string | null; needsConfirm: boolean }> {
   if (!sb) return { error: 'Contas ainda não configuradas.', needsConfirm: false };
   if (!USERNAME_RULE.test(username)) return { error: 'Apelido: 3 a 16 letras, números ou _.', needsConfirm: false };
   if (!(await usernameAvailable(username))) return { error: 'Esse apelido já existe. Escolha outro.', needsConfirm: false };
-  const { data, error } = await sb.auth.signUp({ email, password, options: { data: { username }, emailRedirectTo: location.origin } });
+  const { data, error } = await sb.auth.signUp({ email, password, options: { data: { username }, emailRedirectTo: location.origin, captchaToken } });
   if (error) return { error: ptError(error.message), needsConfirm: false };
   session = data.session;
   if (session) await afterLogin();
   return { error: null, needsConfirm: !data.session };
 }
 
-export async function signIn(email: string, password: string) {
+export async function signIn(email: string, password: string, captchaToken?: string) {
   if (!sb) return 'Contas ainda não configuradas.';
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  const { data, error } = await sb.auth.signInWithPassword({ email, password, options: { captchaToken } });
   if (error) return ptError(error.message);
   session = data.session;
   await afterLogin();
   return null;
 }
 
-export async function resetPassword(email: string) {
+export async function resetPassword(email: string, captchaToken?: string) {
   if (!sb) return 'Contas ainda não configuradas.';
-  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin });
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin, captchaToken });
   return error ? ptError(error.message) : null;
 }
 
@@ -129,6 +158,7 @@ export async function signOut() {
   resetLocalSave();
   session = null;
   myProfile = null;
+  tagMonitor(null);
   localStorage.removeItem('ldm_auth_choice');
 }
 

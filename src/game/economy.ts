@@ -34,7 +34,8 @@ export interface ServerEconomy {
   run?: { gold: number; passXp: number; score: number; best: boolean; win: boolean; unlocked: string[] };
 }
 
-export type EconResult<T = ServerEconomy> = { ok: true; data: T } | { ok: false; error: string };
+/** network = caiu a conexão (vale tentar de novo); senão o servidor recusou de propósito. */
+export type EconResult<T = ServerEconomy> = { ok: true; data: T } | { ok: false; error: string; network?: boolean };
 
 const MESSAGES: Record<string, string> = {
   sem_ouro: 'Moedas insuficientes.',
@@ -52,10 +53,35 @@ const MESSAGES: Record<string, string> = {
   login: 'Entre na sua conta de novo.',
 };
 
+const isNetwork = (msg: string) => /fetch|network|load failed|timeout|offline/i.test(msg);
+
 function errorText(msg: string) {
   for (const k of Object.keys(MESSAGES)) if (msg.includes(k)) return MESSAGES[k];
-  if (/fetch|network|Failed/i.test(msg)) return 'Sem conexão. Tente de novo.';
+  if (isNetwork(msg)) return 'Sem conexão. Tente de novo.';
   return 'Não deu certo agora. Tente de novo.';
+}
+
+// ------------------------------------------------------------ situação da nuvem (aviso nas telas)
+
+export type CloudState = 'ok' | 'saving' | 'offline';
+let cloud: CloudState = 'ok';
+let inFlight = 0;
+const listeners = new Set<(s: CloudState) => void>();
+
+export function cloudState() {
+  return cloud;
+}
+
+/** Avisa quando a situação muda (ok, salvando, sem conexão). Devolve a função para parar de ouvir. */
+export function onCloudState(fn: (s: CloudState) => void) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+function setCloud(s: CloudState) {
+  if (s === cloud) return;
+  cloud = s;
+  listeners.forEach((fn) => fn(s));
 }
 
 /** Hoje a conta está jogando com a economia do servidor? */
@@ -68,18 +94,62 @@ let lastRefresh = 0;
 async function call<T = ServerEconomy>(fn: string, args?: Record<string, unknown>): Promise<EconResult<T>> {
   const sb = client();
   if (!sb) return { ok: false, error: MESSAGES.login };
+  inFlight++;
+  setCloud('saving');
+  let net = false;
   try {
     const { data, error } = await sb.rpc(fn, args);
-    if (error) return { ok: false, error: errorText(error.message) };
+    if (error) {
+      net = isNetwork(error.message);
+      return { ok: false, error: errorText(error.message), network: net };
+    }
     if (data && typeof data === 'object' && 'gold' in (data as object)) {
       applyEconomy(data as ServerEconomy);
       lastRefresh = Date.now();
     }
     return { ok: true, data: data as T };
   } catch (e) {
-    return { ok: false, error: errorText(String(e)) };
+    net = true;
+    return { ok: false, error: errorText(String(e)), network: true };
+  } finally {
+    inFlight--;
+    if (net) setCloud('offline');
+    else if (inFlight === 0) setCloud(pendingRun() ? 'offline' : 'ok');
   }
 }
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// ------------------------------------------------------------ partida esperando para ser salva
+// Se a internet cair no fim da partida, o resultado fica guardado neste aparelho e é enviado depois
+// (o servidor aceita, porque só confere se o tempo de jogo cabe no tempo real que passou).
+
+const PENDING_KEY = 'ldm_pending_run';
+interface PendingRun { runId: string; r: RunResult; win: boolean }
+
+function pendingRun(): PendingRun | null {
+  try { return JSON.parse(localStorage.getItem(PENDING_KEY) ?? 'null') as PendingRun | null; } catch { return null; }
+}
+
+function finishArgs(j: PendingRun) {
+  return {
+    p_run: j.runId, p_seconds: Math.floor(j.r.seconds), p_kills: j.r.kills, p_level: j.r.level,
+    p_elites: j.r.elites, p_gold: j.r.gold, p_win: j.win,
+  };
+}
+
+/** Tenta enviar a partida guardada. true = não sobrou nada pendente. */
+export async function flushPendingRun(): Promise<boolean> {
+  const j = pendingRun();
+  if (!j) return true;
+  if (!online()) return false;
+  const res = await call('finish_run', finishArgs(j));
+  if (res.ok || !res.network) { localStorage.removeItem(PENDING_KEY); if (cloud === 'offline' && res.ok) setCloud('ok'); return true; }
+  return false;
+}
+
+// voltou a internet: manda o que ficou guardado
+window.addEventListener('online', () => { void flushPendingRun(); });
 
 /** Busca o estado do servidor (vira o dia das missões e do login seguido). */
 export async function refreshEconomy() {
@@ -96,6 +166,7 @@ export function refreshIfStale(scene: Phaser.Scene, maxAgeMs = 30_000) {
 /** Depois de entrar: carrega a carteira e, na primeira vez, traz o progresso antigo (com limites no servidor). */
 export async function initEconomy(previous: SaveData | null) {
   if (!online()) return;
+  await flushPendingRun(); // partida que ficou sem salvar da última vez
   const r = await call('get_economy');
   if (!r.ok || r.data.imported || !previous) return;
   await call('import_progress', {
@@ -179,16 +250,28 @@ export async function claimMissionReward(i: number): Promise<EconResult<unknown>
 /** Começo da partida: o servidor anota a hora e devolve o ticket. */
 export async function startRun(hero: string, challenge: boolean): Promise<string | null> {
   if (!online()) return null;
+  // a partida anterior precisa estar salva antes: começar outra faz o servidor abandonar a aberta
+  if (!(await flushPendingRun())) return null;
   const r = await call<string>('start_run', { p_hero: hero, p_challenge: challenge });
   return r.ok ? r.data : null;
 }
 
 /** Fim da partida: o servidor confere os números e credita ouro, XP do passe, missões e ranking. */
 export async function finishRun(runId: string, r: RunResult, win: boolean) {
-  const res = await call('finish_run', {
-    p_run: runId, p_seconds: Math.floor(r.seconds), p_kills: r.kills, p_level: r.level, p_elites: r.elites, p_gold: r.gold, p_win: win,
-  });
-  return res.ok ? res.data : null;
+  const job: PendingRun = { runId, r, win };
+  localStorage.setItem(PENDING_KEY, JSON.stringify(job)); // guardado até o servidor confirmar
+  for (let i = 0; i < 4; i++) {
+    const res = await call('finish_run', finishArgs(job));
+    if (res.ok) { localStorage.removeItem(PENDING_KEY); return res.data; }
+    if (!res.network) { localStorage.removeItem(PENDING_KEY); return null; } // recusada: não adianta repetir
+    await sleep(1500 * 2 ** i); // 1,5 s, 3 s, 6 s...
+  }
+  return null; // segue guardada: vai quando a internet voltar
+}
+
+/** Ainda tem partida esperando para ser salva? */
+export function hasPendingRun() {
+  return !!pendingRun();
 }
 
 /** Anúncio "dobrar ouro" (uma vez por partida). */

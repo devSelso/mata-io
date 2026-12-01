@@ -6,7 +6,7 @@ import { addGold, getSave, recordWin } from '../game/save';
 import { maybeInterstitial, showRewarded } from '../game/ads';
 import { skinById, type SkinDef } from '../game/skins';
 import { addPassXp, runPassXp } from '../game/pass';
-import { doubleRunGold, finishRun, online, startRun, type ServerEconomy } from '../game/economy';
+import { doubleRunGold, finishRun, hasPendingRun, online, startRun, type ServerEconomy } from '../game/economy';
 import { recordStats } from '../game/save';
 import { CHALLENGE_TIME, challengeScore, recordChallenge, recordRun, shareText, todayChallenge, type ChallengeDef, type RunResult } from '../game/daily';
 import { applyTree } from '../game/tree';
@@ -1389,7 +1389,10 @@ export class GameScene extends Phaser.Scene {
   private showBanked(res: ServerEconomy | null) {
     const line = this.goldLine;
     if (!line || !line.active) return;
-    if (!res?.run) { line.setText('Não deu para salvar a partida (sem conexão?)').setColor('#ff9ab0'); return; }
+    if (!res?.run) {
+      line.setText(hasPendingRun() ? 'Sem conexão: a partida ficou guardada e é salva quando a internet voltar.' : 'O servidor não aceitou esta partida.').setColor('#ff9ab0');
+      return;
+    }
     const r = res.run;
     if (this.challenge) {
       line.setText(`🏅 ${r.score.toLocaleString('pt-BR')} pontos${r.best ? '  ·  Novo recorde do dia!' : ''}`);
