@@ -53,16 +53,25 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => undefined));
 }
 
-// Celular: no primeiro toque, entra em tela cheia e trava na horizontal (quando o navegador deixa)
+// Celular: tela cheia + trava na horizontal (Android/Chrome deixa; no iPhone a pessoa gira o aparelho)
+type LockableOrientation = ScreenOrientation & { lock?: (o: string) => Promise<void> };
+const canLock = !!document.documentElement.requestFullscreen && typeof (screen.orientation as LockableOrientation | undefined)?.lock === 'function';
+async function goLandscape() {
+  const el = document.documentElement;
+  try {
+    if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+    await (screen.orientation as LockableOrientation).lock?.('landscape');
+  } catch { /* navegador não deixou: fica o aviso de girar */ }
+}
 const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
-if (IS_TOUCH && !standalone) {
-  window.addEventListener('touchend', () => {
-    const el = document.documentElement;
-    if (document.fullscreenElement || !el.requestFullscreen) return;
-    el.requestFullscreen({ navigationUI: 'hide' })
-      .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
-      .catch(() => undefined);
-  }, { once: true });
+if (IS_TOUCH) {
+  // botão na tela "gire o celular": um toque e o jogo já vira
+  const rotate = document.getElementById('rotate');
+  if (canLock) rotate?.classList.add('can-lock');
+  else { const hint = document.getElementById('rotate-hint'); if (hint) hint.textContent = 'Gire o celular para jogar'; }
+  document.getElementById('go-landscape')?.addEventListener('click', () => void goLandscape());
+  // no primeiro toque no jogo também entra em tela cheia na horizontal
+  if (!standalone) window.addEventListener('touchend', () => { if (!document.fullscreenElement) void goLandscape(); }, { once: true });
 }
 // testes: os mesmos módulos que o jogo usa (só em desenvolvimento)
 if (import.meta.env.DEV) {

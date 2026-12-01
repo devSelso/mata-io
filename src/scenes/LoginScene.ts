@@ -42,9 +42,11 @@ export class LoginScene extends Phaser.Scene {
 
     // ---------------- lado direito: formulário
     const cx = 930;
-    panel(this, cx, 385, 560, 590, { radius: 30, stroke: COLORS.gold });
+    const isLogin = this.mode === 'login';
+    const top = isLogin ? 100 : 88, bottom = isLogin ? 640 : 664;
+    panel(this, cx, (top + bottom) / 2, 560, bottom - top, { radius: 30, stroke: COLORS.gold });
     const tab = (x: number, m: Mode, text: string) =>
-      button(this, x, 140, 230, 54, text, () => { if (this.mode !== m) { this.mode = m; this.scene.restart(); } }, {
+      button(this, x, top + 46, 230, 54, text, () => { if (this.mode !== m) { this.mode = m; this.scene.restart(); } }, {
         color: this.mode === m ? COLORS.green : COLORS.gray, size: 21,
       });
     tab(cx - 120, 'login', 'Entrar');
@@ -55,10 +57,10 @@ export class LoginScene extends Phaser.Scene {
     const fieldLabel = (y: number, s: string) => label(this, cx - 220, y, s, 15, COLORS.sub, '600').setOrigin(0, 0.5);
 
     if (this.mode === 'login') {
-      fieldLabel(208, 'E-mail');
-      const email = textInput(this, cx, 244, 440, { type: 'email', placeholder: 'seu@email.com', autocomplete: 'email' });
-      fieldLabel(296, 'Senha');
-      const pass = textInput(this, cx, 332, 440, { type: 'password', placeholder: '••••••', autocomplete: 'current-password' });
+      fieldLabel(204, 'E-mail');
+      const email = textInput(this, cx, 238, 440, { type: 'email', placeholder: 'seu@email.com', autocomplete: 'email' });
+      fieldLabel(288, 'Senha');
+      const pass = textInput(this, cx, 322, 440, { type: 'password', placeholder: '••••••', autocomplete: 'current-password' });
       const submit = async () => {
         if (!email.value.includes('@') || pass.value.length < 6) { status.setText('Preencha e-mail e senha (mínimo 6 caracteres).'); return; }
         busy(go, true, '▶  Entrar');
@@ -68,15 +70,15 @@ export class LoginScene extends Phaser.Scene {
         sound.collect();
         this.scene.start('Menu');
       };
-      const go: Button = button(this, cx, 420, 440, 60, '▶  Entrar', () => void submit(), { size: 24 });
+      const go: Button = button(this, cx, 404, 440, 60, '▶  Entrar', () => void submit(), { size: 24 });
       pass.addEventListener('keydown', (e) => { if (e.key === 'Enter') void submit(); });
-      const forgot = label(this, cx, 476, 'Esqueci minha senha', 16, COLORS.sub, '500').setOrigin(0.5).setInteractive({ useHandCursor: true });
+      const forgot = label(this, cx, 462, 'Esqueci minha senha', 16, COLORS.sub, '500').setOrigin(0.5).setInteractive({ useHandCursor: true });
       forgot.on('pointerup', async () => {
         if (!email.value.includes('@')) { status.setText('Digite seu e-mail acima e toque de novo.'); return; }
         const err = await resetPassword(email.value.trim());
         status.setText(err ?? 'Enviamos um link para criar uma senha nova.');
       });
-      status.setY(522);
+      status.setY(500);
       if (!AUTH_ENABLED) { go.setEnabled(false); email.disabled = true; pass.disabled = true; }
     } else {
       fieldLabel(198, 'Apelido (é como seus amigos te acham)');
@@ -102,13 +104,18 @@ export class LoginScene extends Phaser.Scene {
         if (r.needsConfirm) { status.setText('Conta criada! Abra o link que enviamos para o seu e-mail e depois entre.'); return; }
         this.scene.start('Profile');
       }, { size: 24 });
-      status.setY(552);
+      status.setY(538);
       if (!AUTH_ENABLED) { go.setEnabled(false); nick.disabled = true; email.disabled = true; pass.disabled = true; }
     }
 
     if (!AUTH_ENABLED) status.setText('Contas online ainda não configuradas no servidor. Por enquanto, jogue como convidado.');
 
-    button(this, cx, 624, 300, 46, '🎮 Jogar como convidado', () => { chooseGuest(); this.scene.start('Menu'); }, { color: COLORS.gray, size: 18 });
+    const orY = bottom - 92;
+    this.add.rectangle(cx - 130, orY, 200, 2, COLORS.stroke).setOrigin(0.5);
+    this.add.rectangle(cx + 130, orY, 200, 2, COLORS.stroke).setOrigin(0.5);
+    label(this, cx, orY, 'ou', 15, COLORS.sub, '500').setOrigin(0.5);
+    button(this, cx, bottom - 46, 440, 50, '🎮 Jogar como convidado', () => { chooseGuest(); this.scene.start('Menu'); }, { color: COLORS.gray, size: 19 });
+    label(this, cx, bottom + 22, 'Convidado: progresso fica só neste aparelho', 14, COLORS.sub, '400').setOrigin(0.5);
   }
 
   update(_t: number, dt: number) {

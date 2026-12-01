@@ -11,7 +11,7 @@ import { recordStats } from '../game/save';
 import { CHALLENGE_TIME, challengeScore, recordChallenge, recordRun, shareText, todayChallenge, type ChallengeDef, type RunResult } from '../game/daily';
 import { applyTree } from '../game/tree';
 import { baseStats, fire, leaf, note, pulse, rollUpgrades, trap, whirl, type Stats, type Upgrade } from '../game/upgrades';
-import { button, COLORS, cornerSoundToggles, label, panel, Z, type Button } from '../ui/ui';
+import { button, COLORS, cornerSoundToggles, IS_TOUCH, label, panel, Z, type Button } from '../ui/ui';
 
 type Move = 'chase' | 'zigzag' | 'hop' | 'ranged' | 'charge';
 
@@ -55,6 +55,7 @@ const BOSS_TIME = 600; // Cuca aos 10 minutos
 const ELITE_TIME = 300; // Lobisomem aos 5 minutos
 const MAX_ENEMIES = 380;
 const JOY_R = 70; // raio do joystick de toque
+const CHOICE_GAP_MS = 40_000; // intervalo mínimo entre escolhas de poder
 
 class Enemy extends Phaser.Physics.Arcade.Sprite {
   kind: EnemyKind = KINDS.formiga;
@@ -114,7 +115,8 @@ export class GameScene extends Phaser.Scene {
   private stats: Stats = baseStats();
   private hp = 100;
   private xp = 0;
-  private xpNext = 5;
+  private xpNext = 40;
+  private lastChoiceAt = -1; // quando foi a última escolha de poder (ms de jogo)
   private level = 1;
   private pendingLevels = 0;
   private kills = 0;
@@ -168,6 +170,8 @@ export class GameScene extends Phaser.Scene {
   private hudKills!: Phaser.GameObjects.Text;
   private hudGold!: Phaser.GameObjects.Text;
   private hudBoss!: Phaser.GameObjects.Text;
+  private hudPower!: Phaser.GameObjects.Text;
+  private mini!: Phaser.GameObjects.Graphics;
 
   constructor() {
     super('Game');
@@ -217,7 +221,7 @@ export class GameScene extends Phaser.Scene {
       applyTree(this.stats);
     }
     this.hp = this.stats.maxHp;
-    this.xp = 0; this.xpNext = 5; this.level = 1; this.pendingLevels = 0;
+    this.xp = 0; this.xpNext = this.xpFor(1); this.level = 1; this.pendingLevels = 0; this.lastChoiceAt = -1;
     this.kills = 0; this.gold = 0;
     this.clock = 0; this.elapsed = 0; this.spawnAcc = 0; this.leafAcc = 0; this.pulseAcc = 0; this.trapAcc = 0; this.noteAcc = 0;
     this.whirlAngle = 0; this.animT = 0; this.lastRipple = 0; this.dirX = 1; this.dirY = 0; this.invulnUntil = 0;
@@ -405,6 +409,7 @@ export class GameScene extends Phaser.Scene {
     this.updateWeaponsAndEnemies(dt);
     this.updateProjectiles(dt);
     this.updatePickups(dt);
+    this.tryLevelUp(); // poder guardado esperando o intervalo
 
     if (!this.bossSpawned) sound.music.setIntensity(this.elapsed < 45 ? 1 : 2);
     if (!this.eliteSpawned && this.elapsed >= this.eliteAt) {
@@ -1253,15 +1258,27 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** XP para passar do nível atual: começa em 40 e cada nível pede 50% a mais (~1 poder por minuto). */
+  private xpFor(level: number) {
+    return Math.round(40 * Math.pow(1.5, level - 1));
+  }
+
   private gainXp(n: number) {
     this.xp += n;
     while (this.xp >= this.xpNext) {
       this.xp -= this.xpNext;
       this.level++;
-      this.xpNext = Math.floor(5 + this.level * 4.5 + this.level * this.level * 0.15);
+      this.xpNext = this.xpFor(this.level);
       this.pendingLevels++;
     }
-    if (this.pendingLevels > 0 && !this.paused && !this.over) this.openLevelUp();
+    this.tryLevelUp();
+  }
+
+  /** Abre a escolha de poder respeitando o intervalo mínimo (sem parar o jogo toda hora). */
+  private tryLevelUp() {
+    if (this.pendingLevels <= 0 || this.paused || this.over) return;
+    if (this.lastChoiceAt >= 0 && this.clock - this.lastChoiceAt < CHOICE_GAP_MS) return;
+    this.openLevelUp();
   }
 
   // ---------------------------------------------------------------- escolha de upgrade
@@ -1292,14 +1309,12 @@ export class GameScene extends Phaser.Scene {
       ui.forEach((o) => o.destroy());
       u.apply(this.stats);
       if (u.id === 'hp') this.hp = this.stats.maxHp;
+      // um poder por vez; se sobrou nível guardado, ele espera o próximo intervalo
       this.pendingLevels--;
-      if (this.pendingLevels > 0) {
-        this.openLevelUp();
-      } else {
-        this.levelUpOpen = false;
-        this.paused = false;
-        this.physics.resume();
-      }
+      this.lastChoiceAt = this.clock;
+      this.levelUpOpen = false;
+      this.paused = false;
+      this.physics.resume();
     };
     const onKey = (ev: KeyboardEvent) => {
       const i = Number(ev.key) - 1;
@@ -1492,6 +1507,8 @@ export class GameScene extends Phaser.Scene {
     this.hudKills = fx(label(this, W - 240, 64, '', 20, '#ffffff', '600').setOrigin(0.5));
     this.hudGold = fx(label(this, W - 90, 64, '', 20, COLORS.goldText, '600').setOrigin(0.5));
     this.hudBoss = fx(label(this, W / 2, this.scale.height - 66, '', 20, '#ff9ab0', '700').setOrigin(0.5));
+    this.hudPower = fx(label(this, W / 2, 106, '', 17, COLORS.goldText, '700').setOrigin(0.5));
+    this.mini = this.add.graphics().setScrollFactor(0).setDepth(Z.hud);
 
     // janela mudou de tamanho (ou celular girou): HUD acompanha as bordas
     const onResize = () => this.layoutHud();
@@ -1505,6 +1522,7 @@ export class GameScene extends Phaser.Scene {
     this.hudKills.setX(W - 240);
     this.hudGold.setX(W - 90);
     this.hudBoss.setPosition(W / 2, H - 66);
+    this.hudPower.setX(W / 2);
     this.vignette.setDisplaySize(W, H);
     this.pauseBtn.forEach((o) => o.setX(W - 46));
   }
@@ -1541,6 +1559,42 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.hudBoss.setText('');
     }
+
+    // poder guardado: avisa quando a próxima escolha vai abrir
+    if (this.pendingLevels > 0) {
+      const wait = this.lastChoiceAt < 0 ? 0 : Math.ceil((CHOICE_GAP_MS - (this.clock - this.lastChoiceAt)) / 1000);
+      const n = this.pendingLevels > 1 ? ` (${this.pendingLevels})` : '';
+      this.hudPower.setText(wait > 0 ? `⭐ Novo poder em ${wait}s${n}` : '');
+    } else {
+      this.hudPower.setText('');
+    }
+
+    this.drawMinimap();
+  }
+
+  /** Minimapa fixo no canto inferior direito: o mapa inteiro, com a lenda andando nele. */
+  private drawMinimap() {
+    const { width: W, height: H } = this.scale;
+    const S = IS_TOUCH ? 120 : 150, pad = 18;
+    const x0 = W - S - pad, y0 = H - S - pad, k = S / WORLD;
+    const g = this.mini.clear();
+    g.fillStyle(0x0b1a14, 0.78).fillRoundedRect(x0 - 6, y0 - 6, S + 12, S + 12, 14);
+    g.fillStyle(0x1f4a35, 0.9).fillRect(x0, y0, S, S);
+    // faixa vermelha perto da borda (ali a lenda fica encurralada)
+    const edge = 260 * k;
+    g.lineStyle(edge, 0xff4d5e, 0.18).strokeRect(x0 + edge / 2, y0 + edge / 2, S - edge, S - edge);
+    g.lineStyle(2, COLORS.stroke, 1).strokeRect(x0, y0, S, S);
+    // área que a câmera mostra
+    const v = this.cameras.main.worldView;
+    g.lineStyle(1, 0xffffff, 0.35).strokeRect(x0 + v.x * k, y0 + v.y * k, v.width * k, v.height * k);
+    // chefe / elite
+    if (this.boss && this.boss.active) {
+      g.fillStyle(this.boss.kind.boss ? COLORS.purple : 0xff8a3a, 1).fillCircle(x0 + this.boss.x * k, y0 + this.boss.y * k, 4);
+    }
+    // a lenda
+    const px = x0 + this.player.x * k, py = y0 + this.player.y * k;
+    g.fillStyle(0xffffff, 1).fillCircle(px, py, 5);
+    g.fillStyle(this.hero.color, 1).fillCircle(px, py, 3.5);
   }
 
   private fmtTime(s: number) {
