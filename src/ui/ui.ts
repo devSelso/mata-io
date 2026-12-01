@@ -150,7 +150,8 @@ export function textInput(
     style="width:${w}px;height:50px;border-radius:16px;border:2px solid #3f7d62;background:#0b1a14;color:#f6f2e6;
     font:500 20px Fredoka,system-ui;padding:0 16px;outline:none;box-sizing:border-box" />`;
   const dom = scene.add.dom(x, y).createFromHTML(html);
-  const el = dom.node as HTMLInputElement;
+  // o Phaser embrulha o HTML numa <div>: o campo de verdade é o <input> lá dentro
+  const el = (dom.node as HTMLElement).querySelector('input') as HTMLInputElement;
   el.addEventListener('focus', () => { el.style.borderColor = '#ffc93c'; });
   el.addEventListener('blur', () => { el.style.borderColor = '#3f7d62'; });
   // teclas digitadas no campo não chegam ao jogo (WASD, ESC etc.)

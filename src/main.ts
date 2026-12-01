@@ -63,3 +63,9 @@ if (IS_TOUCH && !standalone) {
       .catch(() => undefined);
   }, { once: true });
 }
+// testes: os mesmos módulos que o jogo usa (só em desenvolvimento)
+if (import.meta.env.DEV) {
+  void Promise.all([import('./game/auth'), import('./game/save')]).then(([auth, save]) => {
+    Object.assign(window, { __auth: auth, __save: save });
+  });
+}

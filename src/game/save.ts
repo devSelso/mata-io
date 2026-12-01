@@ -21,6 +21,7 @@ export interface SaveData {
   pass?: PassState; // passe de batalha da temporada
   updatedAt?: number; // para decidir entre save local e da nuvem
   name?: string; // nome do jogador (conta)
+  ownerId?: string; // conta dona deste save (vazio = convidado)
   stats?: { runs: number; wins: number; kills: number; bestTime: number; bestScore: number; playSeconds: number };
 }
 
@@ -205,4 +206,12 @@ export function accountLevel(playSeconds: number) {
   let lv = 1, need = 600, left = playSeconds;
   while (left >= need) { left -= need; lv++; need = Math.round(need * 1.15); }
   return { level: lv, into: left, need };
+}
+
+/** Apaga o save deste aparelho (ao sair da conta: o progresso dela fica na nuvem, não vaza para a próxima conta). */
+export function resetLocalSave() {
+  localStorage.removeItem(KEY);
+  localStorage.removeItem(OLD_GOLD_KEY);
+  cache = null;
+  getSave();
 }

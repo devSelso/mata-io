@@ -1,5 +1,5 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
-import { getSave, replaceSave, setPersistHook, type SaveData } from './save';
+import { getSave, replaceSave, resetLocalSave, setPersistHook, type SaveData } from './save';
 
 /**
  * Contas (e-mail e senha), perfil, amigos e rankings no Supabase.
@@ -114,7 +114,9 @@ export async function resetPassword(email: string) {
 
 export async function signOut() {
   if (!sb) return;
+  if (pushTimer !== null) { clearTimeout(pushTimer); pushTimer = null; await pushNow(); } // manda o que faltava antes de sair
   await sb.auth.signOut();
+  resetLocalSave();
   session = null;
   myProfile = null;
   localStorage.removeItem('ldm_auth_choice');
@@ -148,8 +150,17 @@ async function syncSave() {
   if (error) return;
   const local = getSave();
   const cloud = data?.data as SaveData | undefined;
-  if (cloud && (cloud.updatedAt ?? 0) > (local.updatedAt ?? 0)) replaceSave(cloud);
-  else await pushNow();
+  const me = session.user.id;
+  if (cloud && local.ownerId !== me) {
+    // o save do aparelho é de convidado ou de outra conta: o da conta sempre vence
+    replaceSave({ ...cloud, ownerId: me });
+  } else if (cloud && (cloud.updatedAt ?? 0) > (local.updatedAt ?? 0)) {
+    replaceSave({ ...cloud, ownerId: me });
+  } else {
+    // conta nova (sem save na nuvem) ou aparelho mais atual: o progresso local vai para a conta
+    local.ownerId = me;
+    await pushNow();
+  }
 }
 
 function schedulePush() {
