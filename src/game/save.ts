@@ -181,6 +181,29 @@ export function setPersistHook(fn: ((s: SaveData) => void) | null) {
   onPersist = fn;
 }
 
+/**
+ * Aplica o estado que o servidor devolveu (conta logada): moedas, diamantes, lendas, skins,
+ * árvore, passe, missões e estatísticas. O relógio da árvore é convertido para o relógio deste aparelho.
+ */
+export function applyEconomy(e: {
+  gold: number; seeds: number; heroes: string[]; skins: string[]; purchases: string[]; tree: Record<string, number>;
+  lastIdle: number; wins: number; pass: PassState; daily: DailyState; stats: NonNullable<SaveData['stats']>; serverNow: number;
+}) {
+  const s = getSave();
+  s.gold = e.gold;
+  s.seeds = e.seeds;
+  s.heroes = [...e.heroes];
+  s.skins = [...e.skins];
+  s.purchases = [...e.purchases];
+  s.tree = { ...e.tree };
+  s.lastIdle = e.lastIdle + (Date.now() - e.serverNow);
+  s.wins = e.wins;
+  s.pass = { ...e.pass, free: [...(e.pass.free ?? [])], prem: [...(e.pass.prem ?? [])] };
+  s.daily = { ...s.daily, ...e.daily } as DailyState;
+  s.stats = { ...{ runs: 0, wins: 0, kills: 0, bestTime: 0, bestScore: 0, playSeconds: 0 }, ...e.stats };
+  persist();
+}
+
 /** Troca o save inteiro (ex.: veio da nuvem mais novo que o local). */
 export function replaceSave(data: SaveData) {
   cache = data;

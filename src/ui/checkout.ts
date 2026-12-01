@@ -1,8 +1,9 @@
 import * as Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { checkout, PAYMENTS_MODE, type PayMethod } from '../game/payments';
-import { brl, deliver, type Product } from '../game/store';
-import { button, COLORS, label, panel, Z } from './ui';
+import { deliverPurchase } from '../game/economy';
+import { brl, type Product } from '../game/store';
+import { button, COLORS, label, panel, Z, toast } from './ui';
 
 /** Janela de compra com dinheiro real (Pix ou cartão). Chama onPaid só depois do pagamento aprovado. */
 export function openCheckout(scene: Phaser.Scene, p: Product, onPaid: () => void) {
@@ -44,9 +45,10 @@ export function openCheckout(scene: Phaser.Scene, p: Product, onPaid: () => void
     pay.setText('Processando...');
     let ok = false;
     try { ok = await checkout(p, method); } catch { ok = false; }
+    const r = ok ? await deliverPurchase(p) : null;
     close();
-    if (!ok) return;
-    deliver(p);
+    if (!r) return;
+    if (!r.ok) { toast(scene, r.error); return; }
     onPaid();
   }, { ...bo, color: COLORS.green, size: 22 });
   const cancel = button(scene, W / 2 + 160, H / 2 + 160, 150, 56, 'Cancelar', close, { ...bo, color: COLORS.gray, size: 20 });

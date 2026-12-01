@@ -8,6 +8,8 @@
 --   scores            rankings: diário (desafio), semanal e recorde de todos os tempos
 --   friend_challenges "te desafiei: bata minha pontuação"
 -- Toda tabela tem RLS (cada um só mexe no que é seu).
+-- Depois deste arquivo, rode supabase/economia.sql (moedas, compras e partidas no servidor).
+-- Os dois arquivos podem ser rodados de novo quantas vezes precisar.
 -- =====================================================================
 
 create extension if not exists citext;
@@ -27,7 +29,14 @@ alter table public.profiles enable row level security;
 drop policy if exists "perfis são públicos" on public.profiles;
 create policy "perfis são públicos" on public.profiles for select using (true);
 drop policy if exists "editar o próprio perfil" on public.profiles;
-create policy "editar o próprio perfil" on public.profiles for update using (auth.uid() = id);
+create policy "editar o próprio perfil" on public.profiles for update using (auth.uid() = id) with check (auth.uid() = id);
+-- o jogador só muda o avatar; estatísticas, tempo jogado e skins quem escreve é o servidor (economia.sql)
+revoke insert, update, delete on public.profiles from anon, authenticated;
+grant update (avatar, updated_at) on public.profiles to authenticated;
+alter table public.profiles drop constraint if exists profiles_avatar_ok;
+alter table public.profiles add constraint profiles_avatar_ok check (avatar in ('saci', 'curupira', 'iara', 'boitata'));
+alter table public.profiles drop constraint if exists profiles_sizes_ok;
+alter table public.profiles add constraint profiles_sizes_ok check (pg_column_size(stats) < 2048 and cardinality(skins) <= 200);
 
 -- cria o perfil sozinho no cadastro, com o apelido escolhido
 create or replace function public.handle_new_user() returns trigger
@@ -60,7 +69,10 @@ create policy "ler o próprio save" on public.saves for select using (auth.uid()
 drop policy if exists "criar o próprio save" on public.saves;
 create policy "criar o próprio save" on public.saves for insert with check (auth.uid() = user_id);
 drop policy if exists "atualizar o próprio save" on public.saves;
-create policy "atualizar o próprio save" on public.saves for update using (auth.uid() = user_id);
+create policy "atualizar o próprio save" on public.saves for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+-- save só guarda preferências (lenda escolhida, skins equipadas...); moedas e compras moram em economy
+alter table public.saves drop constraint if exists saves_size_ok;
+alter table public.saves add constraint saves_size_ok check (pg_column_size(data) < 65536);
 
 -- ---------------------------------------------------------------- amigos
 create table if not exists public.friendships (
@@ -80,6 +92,21 @@ drop policy if exists "aceitar pedido recebido" on public.friendships;
 create policy "aceitar pedido recebido" on public.friendships for update using (auth.uid() = addressee) with check (status = 'accepted');
 drop policy if exists "desfazer amizade" on public.friendships;
 create policy "desfazer amizade" on public.friendships for delete using (auth.uid() in (requester, addressee));
+
+-- no máximo 30 pedidos por dia; se a outra pessoa já pediu, não cria um segundo pedido ao contrário
+create or replace function public.friendship_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.friendships where requester = new.requester and created_at > now() - interval '1 day') >= 30 then
+    raise exception 'limite_pedidos';
+  end if;
+  if exists (select 1 from public.friendships where requester = new.addressee and addressee = new.requester) then
+    raise exception 'pedido_existe';
+  end if;
+  return new;
+end $$;
+drop trigger if exists friendship_guard on public.friendships;
+create trigger friendship_guard before insert on public.friendships for each row execute function public.friendship_guard();
 
 -- ids dos meus amigos (aceitos)
 create or replace function public.my_friend_ids() returns setof uuid
@@ -107,19 +134,22 @@ drop policy if exists "rankings são públicos" on public.scores;
 create policy "rankings são públicos" on public.scores for select using (true);
 create index if not exists scores_top on public.scores (board, period, score desc);
 
--- envia pontuação e guarda só o recorde (a escrita passa só por aqui)
-create or replace function public.submit_score(p_board text, p_period text, p_score integer, p_hero text) returns void
+-- guarda só o recorde. Interno: quem chama é finish_run (economia.sql), nunca o navegador.
+drop function if exists public.submit_score(text, text, integer, text);
+create or replace function public._submit_score(p_user uuid, p_board text, p_period text, p_score integer, p_hero text) returns void
 language plpgsql security definer set search_path = public as $$
 begin
-  if auth.uid() is null then raise exception 'precisa estar logado'; end if;
   insert into public.scores (user_id, board, period, score, hero)
-  values (auth.uid(), p_board, p_period, p_score, p_hero)
+  values (p_user, p_board, p_period, least(greatest(p_score, 0), 100000), p_hero)
   on conflict (user_id, board, period) do update
     set score = greatest(public.scores.score, excluded.score),
         hero = case when excluded.score > public.scores.score then excluded.hero else public.scores.hero end,
         updated_at = now();
 end $$;
-grant execute on function public.submit_score(text, text, integer, text) to authenticated;
+revoke execute on function public._submit_score(uuid, text, text, integer, text) from public, anon, authenticated;
+alter table public.scores drop constraint if exists scores_hero_ok;
+alter table public.scores add constraint scores_hero_ok check (hero in ('saci', 'curupira', 'iara', 'boitata'));
+revoke insert, update, delete on public.scores from anon, authenticated;
 
 -- ranking pronto: global ou só amigos (+ eu), com apelido e avatar
 create or replace function public.leaderboard(p_board text, p_period text, p_friends boolean default false, p_limit integer default 50)
@@ -130,7 +160,7 @@ language sql security definer set search_path = public stable as $$
   where s.board = p_board and s.period = p_period
     and (not p_friends or s.user_id = auth.uid() or s.user_id in (select public.my_friend_ids()))
   order by s.score desc, s.updated_at
-  limit p_limit;
+  limit least(greatest(coalesce(p_limit, 50), 1), 100); -- nunca mais que 100 linhas
 $$;
 grant execute on function public.leaderboard(text, text, boolean, integer) to anon, authenticated;
 
@@ -148,11 +178,27 @@ create table if not exists public.friend_challenges (
 alter table public.friend_challenges enable row level security;
 drop policy if exists "ver desafios meus" on public.friend_challenges;
 create policy "ver desafios meus" on public.friend_challenges for select using (auth.uid() in (from_user, to_user));
-drop policy if exists "desafiar só amigos" on public.friend_challenges;
-create policy "desafiar só amigos" on public.friend_challenges for insert
-  with check (auth.uid() = from_user and to_user in (select public.my_friend_ids()));
+drop policy if exists "desafiar só amigos" on public.friend_challenges; -- agora só pela função challenge_friend
 drop policy if exists "marcar como visto" on public.friend_challenges;
-create policy "marcar como visto" on public.friend_challenges for update using (auth.uid() = to_user);
+create policy "marcar como visto" on public.friend_challenges for update using (auth.uid() = to_user) with check (auth.uid() = to_user);
+revoke insert, update, delete on public.friend_challenges from anon, authenticated;
+grant update (seen) on public.friend_challenges to authenticated;
 
--- ATENÇÃO: o navegador ainda envia pontuação e save. Antes de lançar com prêmios ou compras reais,
--- valide partidas no servidor (Edge Function) para evitar trapaça.
+-- desafia um amigo com a SUA melhor pontuação de hoje no ranking (o servidor é quem sabe), até 30 por dia
+create or replace function public.challenge_friend(p_friend uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_day text := to_char((now() at time zone 'America/Sao_Paulo')::date, 'YYYY-MM-DD'); v_score integer;
+begin
+  if auth.uid() is null then raise exception 'login'; end if;
+  if p_friend not in (select public.my_friend_ids()) then raise exception 'nao_amigo'; end if;
+  select score into v_score from public.scores where user_id = auth.uid() and board = 'daily' and period = v_day;
+  if v_score is null then raise exception 'sem_pontuacao'; end if;
+  if (select count(*) from public.friend_challenges where from_user = auth.uid() and created_at > now() - interval '1 day') >= 30 then
+    raise exception 'limite_desafios';
+  end if;
+  insert into public.friend_challenges (from_user, to_user, board, period, score) values (auth.uid(), p_friend, 'daily', v_day, v_score);
+end $$;
+revoke execute on function public.challenge_friend(uuid) from public, anon;
+grant execute on function public.challenge_friend(uuid) to authenticated;
+
+-- Pontuação, moedas, diamantes e compras: só o servidor escreve (veja economia.sql).

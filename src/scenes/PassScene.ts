@@ -2,12 +2,13 @@ import * as Phaser from 'phaser';
 import { needsAccount } from '../ui/gate';
 import { sound } from '../audio/sound';
 import {
-  claim, daysLeft, freeReward, pass, PASS_PRODUCT, passTier, premiumReward, rewardIcon, rewardText, SEASON, TIERS, XP_PER_TIER, type Reward,
+  daysLeft, freeReward, pass, PASS_PRODUCT, passTier, premiumReward, rewardIcon, rewardText, SEASON, TIERS, XP_PER_TIER, type Reward,
 } from '../game/pass';
 import { brl } from '../game/store';
 import { SKINS } from '../game/skins';
+import { claimPassReward, refreshIfStale } from '../game/economy';
 import { openCheckout } from '../ui/checkout';
-import { BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
+import { BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel, toast } from '../ui/ui';
 
 const COL_W = 136;
 const TRACK_X = 250; // onde começa a trilha (à direita das etiquetas)
@@ -115,6 +116,7 @@ export class PassScene extends Phaser.Scene {
     });
 
     cornerSoundToggles(this);
+    refreshIfStale(this);
   }
 
   private applyScroll() {
@@ -132,13 +134,13 @@ export class PassScene extends Phaser.Scene {
     add(label(this, x, 256, String(t), 16, reached ? '#1b1420' : COLORS.sub, '700').setOrigin(0.5));
     if (t < TIERS) add(this.add.rectangle(x + 18, 256, COL_W - 36, 4, t < tier ? COLORS.gold : 0x24392f).setOrigin(0, 0.5));
 
-    this.cell(x, ROW_FREE, freeReward(t), reached, p.free.includes(t), true, () => claim('free', t), add);
-    this.cell(x, ROW_PREM, premiumReward(t), reached, p.prem.includes(t), p.premium, () => claim('prem', t), add);
+    this.cell(x, ROW_FREE, freeReward(t), reached, p.free.includes(t), true, () => claimPassReward('free', t), add);
+    this.cell(x, ROW_PREM, premiumReward(t), reached, p.prem.includes(t), p.premium, () => claimPassReward('prem', t), add);
   }
 
   private cell(
     x: number, y: number, r: Reward, reached: boolean, claimed: boolean, open: boolean,
-    doClaim: () => boolean, add: <T extends Phaser.GameObjects.GameObject>(o: T) => T,
+    doClaim: () => Promise<{ ok: true } | { ok: false; error: string }>, add: <T extends Phaser.GameObjects.GameObject>(o: T) => T,
   ) {
     const ready = reached && open && !claimed;
     const isSkin = r.kind === 'skin';
@@ -156,13 +158,18 @@ export class PassScene extends Phaser.Scene {
     else if (!open) add(label(this, x + 40, y - 54, '🔒', 18).setOrigin(0.5));
     if (ready) {
       add(label(this, x, y + 62, 'PEGAR', 13, COLORS.goldText, '700').setOrigin(0.5));
-      box.setInteractive({ useHandCursor: true }).on('pointerup', () => {
-        if (this.dragged) return;
-        if (doClaim()) {
+      let busy = false;
+      box.setInteractive({ useHandCursor: true }).on('pointerup', async () => {
+        if (this.dragged || busy) return;
+        busy = true;
+        const res = await doClaim();
+        busy = false;
+        if (!this.scene.isActive()) return;
+        if (res.ok) {
           sound.collect();
           this.sparkle.explode(24, x - this.scrollX, y);
           this.time.delayedCall(350, () => this.scene.restart());
-        }
+        } else toast(this, res.error);
       });
     }
   }

@@ -2,12 +2,13 @@ import * as Phaser from 'phaser';
 import { needsAccount } from '../ui/gate';
 import { sound } from '../audio/sound';
 import {
-  CHALLENGE_TIME, claimLogin, claimMission, daily, LOGIN_REWARDS, MISSION_ICON, missionText, MOD_TEXT, todayChallenge,
+  CHALLENGE_TIME, daily, LOGIN_REWARDS, MISSION_ICON, missionText, MOD_TEXT, todayChallenge,
 } from '../game/daily';
 import { heroById } from '../game/heroes';
 import { getSave } from '../game/save';
 import { AUTH_ENABLED } from '../game/auth';
-import { BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
+import { claimLoginReward, claimMissionReward, refreshIfStale } from '../game/economy';
+import { BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel, toast, type Button } from '../ui/ui';
 
 export class DailyScene extends Phaser.Scene {
   private sparkle!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -26,6 +27,7 @@ export class DailyScene extends Phaser.Scene {
     forestBackdrop(this);
     sound.music.play('menu');
     cornerSoundToggles(this);
+    refreshIfStale(this);
 
     button(this, 110, 46, 160, 48, '← Menu', () => this.scene.start('Menu'), { color: COLORS.gray, size: 20 });
     label(this, W / 2 - 60, 46, '📅 Diário', 40, COLORS.goldText, '700').setOrigin(0.5);
@@ -82,7 +84,10 @@ export class DailyScene extends Phaser.Scene {
     if (!claimed) {
       const r = LOGIN_REWARDS[streak - 1];
       button(this, 640, 272, 320, 50, `Pegar prêmio do dia (${this.reward(r.gold, r.seeds)})`, () => {
-        if (claimLogin()) this.celebrate(154 + (streak - 1) * 162, 182);
+        void claimLoginReward().then((res) => {
+          if (!this.scene.isActive()) return;
+          if (res.ok) this.celebrate(154 + (streak - 1) * 162, 182); else toast(this, res.error);
+        });
       }, { size: 19 });
     }
   }
@@ -106,8 +111,12 @@ export class DailyScene extends Phaser.Scene {
       const prog = m.type === 'survive' ? `${Math.floor(m.progress / 60)}:${String(m.progress % 60).padStart(2, '0')} / ${m.target / 60}:00` : `${m.progress} / ${m.target}`;
       label(this, bx + bw + 12, y + 14, prog, 14, COLORS.sub, '500').setOrigin(0, 0.5);
       label(this, x + w / 2 - 150, y - 20, this.reward(m.gold, m.seeds), 15, COLORS.goldText, '600').setOrigin(0.5);
-      const b = button(this, x + w / 2 - 80, y + 14, 140, 40, m.claimed ? '✓ Pego' : 'Pegar', () => {
-        if (claimMission(i)) this.celebrate(x + w / 2 - 80, y);
+      const b: Button = button(this, x + w / 2 - 80, y + 14, 140, 40, m.claimed ? '✓ Pego' : 'Pegar', () => {
+        b.setEnabled(false);
+        void claimMissionReward(i).then((res) => {
+          if (!this.scene.isActive()) return;
+          if (res.ok) this.celebrate(x + w / 2 - 80, y); else { toast(this, res.error); b.setEnabled(true); }
+        });
       }, { size: 17 });
       b.setEnabled(done && !m.claimed);
     });

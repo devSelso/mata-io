@@ -1,4 +1,5 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import { initEconomy } from './economy';
 import { getSave, replaceSave, resetLocalSave, setPersistHook, type SaveData } from './save';
 
 /**
@@ -12,6 +13,11 @@ const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 export const AUTH_ENABLED = !!(URL && KEY);
 const sb: SupabaseClient | null = AUTH_ENABLED ? createClient(URL!, KEY!) : null;
+
+/** Cliente do Supabase (economia e outras chamadas ao servidor). */
+export function client() {
+  return sb;
+}
 
 export interface Profile {
   id: string;
@@ -64,7 +70,11 @@ export async function initAuth() {
 async function afterLogin() {
   localStorage.setItem('ldm_auth_choice', 'account');
   await loadMyProfile();
-  await syncSave();
+  const local = getSave();
+  const guest = local.ownerId ? null : { ...local }; // progresso jogado como convidado neste aparelho
+  const cloud = await syncSave();
+  // moedas, lendas, skins e passe vêm do servidor; na 1ª vez traz o progresso antigo (com limites)
+  await initEconomy(cloud ?? guest);
 }
 
 // ------------------------------------------------------------ entrar / cadastro
@@ -144,10 +154,11 @@ export async function setAvatar(hero: string) {
 
 // ------------------------------------------------------------ save e estatísticas na nuvem
 
-async function syncSave() {
-  if (!sb || !session) return;
+/** Preferências do save (lenda escolhida, skins equipadas). Devolve o save que estava na nuvem, se havia. */
+async function syncSave(): Promise<SaveData | null> {
+  if (!sb || !session) return null;
   const { data, error } = await sb.from('saves').select('data').eq('user_id', session.user.id).maybeSingle();
-  if (error) return;
+  if (error) return null;
   const local = getSave();
   const cloud = data?.data as SaveData | undefined;
   const me = session.user.id;
@@ -161,6 +172,7 @@ async function syncSave() {
     local.ownerId = me;
     await pushNow();
   }
+  return cloud ?? null;
 }
 
 function schedulePush() {
@@ -169,17 +181,12 @@ function schedulePush() {
   pushTimer = window.setTimeout(() => { pushTimer = null; void pushNow(); }, 3000);
 }
 
+/** Manda só as preferências: moedas, skins, passe e estatísticas quem grava é o servidor (economia.sql). */
 async function pushNow() {
   if (!sb || !session) return;
   const s = getSave();
-  await sb.from('saves').upsert({ user_id: session.user.id, data: s, updated_at: new Date().toISOString() });
-  // perfil público: estatísticas e coleção
-  await sb.from('profiles').update({
-    play_seconds: Math.floor(s.stats?.playSeconds ?? 0),
-    stats: { runs: s.stats?.runs ?? 0, wins: s.stats?.wins ?? 0, kills: s.stats?.kills ?? 0, bestTime: s.stats?.bestTime ?? 0, bestScore: s.stats?.bestScore ?? 0 },
-    skins: s.skins,
-    updated_at: new Date().toISOString(),
-  }).eq('id', session.user.id);
+  const prefs = { hero: s.hero, equipped: s.equipped, lastAd: s.lastAd, name: s.name, ownerId: s.ownerId, updatedAt: s.updatedAt };
+  await sb.from('saves').upsert({ user_id: session.user.id, data: prefs, updated_at: new Date().toISOString() });
 }
 
 // ------------------------------------------------------------ amigos
@@ -210,7 +217,10 @@ export async function addFriend(username: string) {
   if (!data) return 'Não achamos ninguém com esse apelido.';
   if (data.id === session.user.id) return 'Esse é você 😄';
   const { error } = await sb.from('friendships').insert({ requester: session.user.id, addressee: data.id });
-  return error ? 'Vocês já são amigos ou o pedido já foi enviado.' : null;
+  if (!error) return null;
+  if (/limite_pedidos/.test(error.message)) return 'Limite de pedidos de hoje atingido.';
+  if (/pedido_existe/.test(error.message)) return 'Essa pessoa já te mandou pedido: aceite na lista.';
+  return 'Vocês já são amigos ou o pedido já foi enviado.';
 }
 
 export async function acceptFriend(otherId: string) {
@@ -240,11 +250,6 @@ export function weekKey(d = new Date()) {
   return `${t.getUTCFullYear()}-W${String(w).padStart(2, '0')}`;
 }
 
-export async function submitScore(board: Board, period: string, score: number, hero: string) {
-  if (!sb || !session) return;
-  await sb.rpc('submit_score', { p_board: board, p_period: period, p_score: Math.min(99999, Math.round(score)), p_hero: hero });
-}
-
 export async function leaderboard(board: Board, period: string, friendsOnly: boolean): Promise<RankRow[] | null> {
   if (!sb) return null;
   const { data, error } = await sb.rpc('leaderboard', { p_board: board, p_period: period, p_friends: friendsOnly, p_limit: 50 });
@@ -259,10 +264,14 @@ export function myId() {
 
 export interface ChallengeRow { id: number; from: string; score: number; period: string }
 
-export async function challengeFriend(friendId: string, period: string, score: number) {
+/** Desafia um amigo com a sua melhor pontuação de hoje (o servidor pega a pontuação do ranking). */
+export async function challengeFriend(friendId: string) {
   if (!sb || !session) return 'Entre na sua conta.';
-  const { error } = await sb.from('friend_challenges').insert({ from_user: session.user.id, to_user: friendId, board: 'daily', period, score });
-  return error ? 'Não deu para desafiar agora.' : null;
+  const { error } = await sb.rpc('challenge_friend', { p_friend: friendId });
+  if (!error) return null;
+  if (/sem_pontuacao/.test(error.message)) return 'Jogue o desafio de hoje antes de desafiar.';
+  if (/limite/.test(error.message)) return 'Limite de desafios de hoje atingido.';
+  return 'Não deu para desafiar agora.';
 }
 
 export async function myChallenges(period: string): Promise<ChallengeRow[]> {

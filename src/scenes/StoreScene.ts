@@ -2,11 +2,12 @@ import * as Phaser from 'phaser';
 import { needsAccount } from '../ui/gate';
 import { sound } from '../audio/sound';
 import { checkout, PAYMENTS_MODE, type PayMethod } from '../game/payments';
-import { addSkin, equipSkin, getSave, spendGold, spendSeeds } from '../game/save';
+import { buySkin, deliverPurchase, refreshIfStale, tradeDiamonds } from '../game/economy';
+import { equipSkin, getSave } from '../game/save';
 import { CURRENCY_ICON, goldSkinPrice, ownedGoldSkins, RARITY_COLOR, SKINS, type SkinDef } from '../game/skins';
 import { HEROES } from '../game/heroes';
-import { brl, buyWithSeeds, deliver, GOLD_TRADES, LEGENDS, NOADS, owned, priceLabel, SEED, SEED_PACKS, STARTER, type Product } from '../game/store';
-import { BASE_H, BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel, Z, type Button } from '../ui/ui';
+import { brl, GOLD_TRADES, LEGENDS, NOADS, owned, priceLabel, SEED, SEED_PACKS, STARTER, type Product } from '../game/store';
+import { BASE_H, BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel, Z, type Button, toast } from '../ui/ui';
 
 type Obj = Phaser.GameObjects.GameObject;
 
@@ -37,6 +38,7 @@ export class StoreScene extends Phaser.Scene {
     forestBackdrop(this);
     sound.music.play('menu');
     cornerSoundToggles(this);
+    refreshIfStale(this);
 
     button(this, 110, 46, 160, 48, '← Menu', () => this.scene.start('Menu'), { color: COLORS.gray, size: 20 });
     this.tabButtons = [];
@@ -175,15 +177,17 @@ export class StoreScene extends Phaser.Scene {
       text = `${CURRENCY_ICON[s.currency]} ${price.toLocaleString('pt-BR')}`;
       enabled = s.currency === 'gold' ? save.gold >= price : save.seeds >= price;
     }
-    const b = button(this, tx + 95, y + 66, 190, 44, text, () => {
+    const b: Button = button(this, tx + 95, y + 66, 190, 44, text, () => {
       if (has) { equipSkin(s.hero, s.id); this.refresh(); return; }
       if (s.currency === 'pass') { this.scene.start('Pass'); return; }
-      const paid = s.currency === 'gold' ? spendGold(price) : spendSeeds(price);
-      if (!paid) return;
-      addSkin(s.id);
-      equipSkin(s.hero, s.id);
-      this.refresh();
-      this.celebrate(x, y, `${s.name} é sua!`);
+      b.setEnabled(false);
+      void buySkin(s.id, s.currency === 'gold' ? 'gold' : 'diamond', price).then((r) => {
+        if (!this.scene.isActive()) return;
+        if (!r.ok) { toast(this, r.error); this.refresh(); return; }
+        equipSkin(s.hero, s.id);
+        this.refresh();
+        this.celebrate(x, y, `${s.name} é sua!`);
+      });
     }, { color: has ? COLORS.blue : s.currency === 'gold' ? 0xb07a2a : s.currency === 'pass' ? COLORS.purple : 0x2a8fd6, size: 18 });
     b.setEnabled(enabled);
     this.buttons.push(b);
@@ -250,8 +254,10 @@ export class StoreScene extends Phaser.Scene {
     this.tweens.add({ targets: t, y: 90, alpha: 0, delay: 900, duration: 700, onComplete: () => t.destroy() });
   }
 
-  private tradeSeeds(p: Product, x: number, y: number) {
-    if (!buyWithSeeds(p)) return;
+  private async tradeSeeds(p: Product, x: number, y: number) {
+    const r = await tradeDiamonds(p);
+    if (!this.scene.isActive()) return;
+    if (!r.ok) { toast(this, r.error); return; }
     this.refresh();
     this.celebrate(x, y, `+ ${p.name}!`);
   }
@@ -299,9 +305,10 @@ export class StoreScene extends Phaser.Scene {
       pay.setText('Processando...');
       let ok = false;
       try { ok = await checkout(p, method); } catch { ok = false; }
+      const r = ok ? await deliverPurchase(p) : null;
       this.closeModal();
-      if (!ok) return;
-      deliver(p);
+      if (!r) return;
+      if (!r.ok) { toast(this, r.error); return; }
       this.refresh();
       this.celebrate(W / 2, H / 2, 'Compra concluída!');
     }, { color: COLORS.green, size: 22, depth: D + 4 });

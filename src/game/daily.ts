@@ -131,6 +131,9 @@ export function daily(): DailyState {
     d = { day: '', missions: [], lastLogin: '', streak: 0, loginClaimed: false, challengeDay: '', challengeBest: 0, challengeTries: 0 };
     s.daily = d;
   }
+  // conta logada: missões, login seguido e desafio vêm do servidor (economy.ts), nada é sorteado aqui
+  if (s.ownerId) return d;
+  const before = JSON.stringify(d);
   if (d.day !== today) {
     d.day = today;
     d.missions = rollMissions(today);
@@ -146,7 +149,7 @@ export function daily(): DailyState {
     d.challengeBest = 0;
     d.challengeTries = 0;
   }
-  saveNow();
+  if (JSON.stringify(d) !== before) saveNow(); // só grava se mudou
   return d;
 }
 

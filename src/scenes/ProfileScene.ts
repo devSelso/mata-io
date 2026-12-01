@@ -3,7 +3,7 @@ import { sound } from '../audio/sound';
 import {
   AUTH_ENABLED, challengeFriend, getProfile, isLoggedIn, myId, profile, removeFriend, setAvatar, signOut, type Profile,
 } from '../game/auth';
-import { daily, dayKey } from '../game/daily';
+import { daily } from '../game/daily';
 import { HEROES, heroById } from '../game/heroes';
 import { accountLevel, getSave, selectHero } from '../game/save';
 import { SKINS, RARITY_COLOR } from '../game/skins';
@@ -133,7 +133,7 @@ export class ProfileScene extends Phaser.Scene {
       const id = this.userId;
       const best = daily().challengeBest;
       const ch = button(this, 700, 660, 340, 54, best ? `⚔️ Desafiar (${best.toLocaleString('pt-BR')} hoje)` : '⚔️ Jogue o desafio para desafiar', async () => {
-        const err = await challengeFriend(id, dayKey(), best);
+        const err = await challengeFriend(id);
         ch.setText(err ?? '✓ Desafio enviado!');
         ch.setEnabled(false);
       }, { color: COLORS.red, size: 19 });

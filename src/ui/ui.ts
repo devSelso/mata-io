@@ -104,6 +104,12 @@ export function button(
   };
 }
 
+/** Aviso rápido no alto da tela (ex.: "Moedas insuficientes."). */
+export function toast(scene: Phaser.Scene, msg: string, color: string = '#ff9ab0') {
+  const t = label(scene, scene.scale.width / 2, 96, msg, 22, color, '700').setOrigin(0.5).setScrollFactor(0).setDepth(Z.overlay + 80);
+  scene.tweens.add({ targets: t, y: 70, alpha: 0, delay: 1400, duration: 600, onComplete: () => t.destroy() });
+}
+
 /** Dois botões redondos: música e efeitos (ficam apagados quando desligados). */
 export function soundToggles(scene: Phaser.Scene, x: number, y: number, o: { fixed?: boolean; depth?: number } = {}) {
   const make = (cx: number, icon: string, get: () => boolean, set: (on: boolean) => void) => {

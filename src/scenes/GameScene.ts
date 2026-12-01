@@ -6,7 +6,7 @@ import { addGold, getSave, recordWin } from '../game/save';
 import { maybeInterstitial, showRewarded } from '../game/ads';
 import { skinById, type SkinDef } from '../game/skins';
 import { addPassXp, runPassXp } from '../game/pass';
-import { submitScore, weekKey } from '../game/auth';
+import { doubleRunGold, finishRun, online, startRun, type ServerEconomy } from '../game/economy';
 import { recordStats } from '../game/save';
 import { CHALLENGE_TIME, challengeScore, recordChallenge, recordRun, shareText, todayChallenge, type ChallengeDef, type RunResult } from '../game/daily';
 import { applyTree } from '../game/tree';
@@ -149,6 +149,11 @@ export class GameScene extends Phaser.Scene {
   private rng = new Phaser.Math.RandomDataGenerator();
   private eliteKills = 0;
   private passXp = 0;
+  /** Conta logada: ticket da partida no servidor e o resultado conferido por ele. */
+  private runTicket: Promise<string | null> = Promise.resolve(null);
+  private banked: Promise<ServerEconomy | null> | null = null;
+  private static lastBank: Promise<unknown> = Promise.resolve();
+  private goldLine: Phaser.GameObjects.Text | null = null;
   private joy: { bx: number; by: number; x: number; y: number; id: number } | null = null;
   private joyGfx!: Phaser.GameObjects.Graphics;
   private vignette!: Img;
@@ -227,6 +232,10 @@ export class GameScene extends Phaser.Scene {
     this.whirlAngle = 0; this.animT = 0; this.lastRipple = 0; this.dirX = 1; this.dirY = 0; this.invulnUntil = 0;
     this.paused = false; this.over = false; this.boss = null; this.bossSpawned = false; this.eliteSpawned = false; this.nextElite = 0;
     this.levelUpOpen = false; this.pauseUi = null; this.goldBanked = false; this.adReviveUsed = !!c; this.lastTrail = 0;
+    this.banked = null;
+    this.goldLine = null;
+    // a partida nova só abre no servidor depois que a anterior terminou de ser salva (senão ela seria abandonada)
+    this.runTicket = online() ? GameScene.lastBank.then(() => startRun(h.id, !!c)) : Promise.resolve(null);
     this.skin = skinById(save.equipped[h.id], h.id);
     if (this.skin.currency !== 'free' && !save.skins.includes(this.skin.id)) this.skin = skinById(undefined, h.id);
     this.orbs = []; this.traps = []; this.flames = []; this.segs = []; this.trail = [];
@@ -1360,10 +1369,13 @@ export class GameScene extends Phaser.Scene {
     const total = this.bankGold(win);
     sound.music.stop();
     if (win) sound.victory(); else sound.defeat();
-    if (this.challenge) {
+    if (online()) {
+      // conta: o servidor confere a partida e devolve ouro, XP, recorde e lendas novas
+      this.runPanel(win ? 'win' : 'lose', 'Salvando partida...');
+      void this.banked?.then((res) => this.showBanked(res));
+    } else if (this.challenge) {
       const score = challengeScore(this.runResult());
       const best = recordChallenge(score);
-      void submitScore('daily', this.challenge.day, score, this.hero.id);
       this.runPanel(win ? 'win' : 'lose', `🏅 ${score.toLocaleString('pt-BR')} pontos${best ? '  ·  Novo recorde do dia!' : ''}`);
     } else {
       const unlocked = win ? recordWin() : [];
@@ -1371,6 +1383,20 @@ export class GameScene extends Phaser.Scene {
       this.runPanel(win ? 'win' : 'lose', `Moedas: ${total}  ·  +${this.passXp} XP do passe${extra}`);
     }
     this.input.keyboard?.once('keydown-R', () => this.restartRun());
+  }
+
+  /** Mostra no painel o que o servidor creditou. */
+  private showBanked(res: ServerEconomy | null) {
+    const line = this.goldLine;
+    if (!line || !line.active) return;
+    if (!res?.run) { line.setText('Não deu para salvar a partida (sem conexão?)').setColor('#ff9ab0'); return; }
+    const r = res.run;
+    if (this.challenge) {
+      line.setText(`🏅 ${r.score.toLocaleString('pt-BR')} pontos${r.best ? '  ·  Novo recorde do dia!' : ''}`);
+    } else {
+      const extra = r.unlocked.length ? `   ·   Nova lenda: ${r.unlocked.map((id) => heroById(id).name).join(', ')}!` : '';
+      line.setText(`Moedas: ${res.gold}  ·  +${r.passXp} XP do passe${extra}`);
+    }
   }
 
   private runResult(): RunResult {
@@ -1382,15 +1408,17 @@ export class GameScene extends Phaser.Scene {
     if (this.goldBanked) return getSave().gold;
     this.goldBanked = true;
     this.gold += Math.floor(this.elapsed / 4); // pagamento pelo tempo sobrevivido: 1 moeda a cada 4 s
-    recordRun(this.runResult());
     const r = this.runResult();
-    const score = challengeScore(r);
-    recordStats({ kills: r.kills, seconds: r.seconds, score, win: win && !this.challenge });
-    if (!this.challenge) {
-      void submitScore('weekly', weekKey(), score, this.hero.id);
-      void submitScore('alltime', 'all', score, this.hero.id);
+    this.passXp = runPassXp(r);
+    if (online()) {
+      // conta: quem credita é o servidor (confere tempo, abates e ouro possíveis)
+      this.banked = this.runTicket.then((id) => (id ? finishRun(id, r, win) : null));
+      GameScene.lastBank = this.banked.catch(() => null);
+      return getSave().gold;
     }
-    this.passXp = runPassXp(this.runResult());
+    // convidado: tudo local
+    recordRun(r);
+    recordStats({ kills: r.kills, seconds: r.seconds, score: challengeScore(r), win: win && !this.challenge });
     addPassXp(this.passXp);
     return addGold(this.gold);
   }
@@ -1439,6 +1467,7 @@ export class GameScene extends Phaser.Scene {
     stat(W / 2 + 70, '💀', String(this.kills), 'abates');
     stat(W / 2 + 210, '🪙', `+${this.gold}`, 'ouro');
     const goldText = fixed(label(this, W / 2, H / 2 + 30, goldLine, 20, COLORS.goldText).setOrigin(0.5), 2);
+    if (kind !== 'pause') this.goldLine = goldText;
 
     const opts = { fixed: true, depth: D + 3 };
     // sair da partida: guarda o ouro e, se for a hora, mostra o anúncio de intervalo
@@ -1471,7 +1500,15 @@ export class GameScene extends Phaser.Scene {
         const dbl: Button = button(this, W / 2 + 165, H / 2 + 100, 250, 58, `🎬 Dobrar ouro (+${this.gold})`, async () => {
           dbl.setEnabled(false);
           if (!(await showRewarded(this))) { dbl.setEnabled(true); return; }
-          const total = addGold(this.gold);
+          let total: number | null;
+          if (online()) {
+            await this.banked;
+            const id = await this.runTicket;
+            total = id ? await doubleRunGold(id) : null;
+            if (total === null) { goldText.setText('Não deu para dobrar agora.'); dbl.setEnabled(true); return; }
+          } else {
+            total = addGold(this.gold);
+          }
           sound.buy();
           goldText.setText(`Ouro dobrado! Guardado: ${total}`);
           dbl.setText('✓ Ouro dobrado');

@@ -2,9 +2,10 @@ import * as Phaser from 'phaser';
 import { hop } from '../art/anim';
 import { sound } from '../audio/sound';
 import { HEROES, unlockText, type HeroDef } from '../game/heroes';
-import { equipSkin, getSave, selectHero, spendGold, unlockHero } from '../game/save';
+import { unlockHeroWithGold } from '../game/economy';
+import { equipSkin, getSave, selectHero } from '../game/save';
 import { skinById, skinsOf } from '../game/skins';
-import { BASE_H, BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel } from '../ui/ui';
+import { BASE_H, BASE_W, button, COLORS, cornerSoundToggles, forestBackdrop, label, panel, toast } from '../ui/ui';
 
 interface Portrait { hero: HeroDef; img: Phaser.GameObjects.Image; segs: Phaser.GameObjects.Image[]; x: number; y: number }
 
@@ -79,9 +80,11 @@ export class SelectScene extends Phaser.Scene {
         card.setInteractive({ useHandCursor: true }).on('pointerup', () => { if (!selected) { sound.select(); selectHero(h.id); this.scene.restart(); } });
       } else if (h.unlock.type === 'gold') {
         const cost = h.unlock.cost;
-        const b = button(this, x, by, 220, 48, `Desbloquear ${unlockText(h.unlock)}`, () => {
-          if (!spendGold(cost)) return;
-          unlockHero(h.id);
+        const b = button(this, x, by, 220, 48, `Desbloquear ${unlockText(h.unlock)}`, async () => {
+          b.setEnabled(false);
+          const r = await unlockHeroWithGold(h.id, cost);
+          if (!this.scene.isActive()) return;
+          if (!r.ok) { toast(this, r.error); this.scene.restart(); return; }
           selectHero(h.id);
           sound.buy();
           this.cameras.main.flash(200, 255, 200, 120);

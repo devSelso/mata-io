@@ -1,7 +1,8 @@
 import * as Phaser from 'phaser';
-import { collectIdle, getSave, idleFull, idlePending, setTreeLevel, spendGold, treeLevel } from '../game/save';
+import { buyTreeUpgrade, collectTree, refreshIfStale } from '../game/economy';
+import { getSave, idleFull, idlePending, treeLevel } from '../game/save';
 import { currentIdleRate, TREE, treeCost, type TreeUpgrade } from '../game/tree';
-import { BASE_H, BASE_W, button, COLORS, forestBackdrop, label, panel, cornerSoundToggles, type Button } from '../ui/ui';
+import { BASE_H, BASE_W, button, COLORS, forestBackdrop, label, panel, cornerSoundToggles, type Button, toast } from '../ui/ui';
 import { sound } from '../audio/sound';
 
 const COLS = 3;
@@ -56,6 +57,7 @@ export class TreeScene extends Phaser.Scene {
 
     this.refresh();
     this.time.addEvent({ delay: 1000, loop: true, callback: () => this.refreshIdle() });
+    refreshIfStale(this);
   }
 
   private refresh() {
@@ -91,10 +93,16 @@ export class TreeScene extends Phaser.Scene {
     this.buttons.push(b);
   }
 
-  private buy(u: TreeUpgrade, x: number, y: number) {
+  private busy = false;
+
+  private async buy(u: TreeUpgrade, x: number, y: number) {
     const lv = treeLevel(u.id);
-    if (lv >= u.max || !spendGold(treeCost(u, lv))) return;
-    setTreeLevel(u.id, lv + 1);
+    if (this.busy || lv >= u.max || getSave().gold < treeCost(u, lv)) return;
+    this.busy = true;
+    const r = await buyTreeUpgrade(u.id, treeCost(u, lv), u.max);
+    this.busy = false;
+    if (!this.scene.isActive()) return;
+    if (!r.ok) { toast(this, r.error); this.refresh(); return; }
     sound.buy();
     this.sparkle.explode(26, x, y);
     this.cameras.main.flash(120, 255, 230, 140);
@@ -102,9 +110,12 @@ export class TreeScene extends Phaser.Scene {
     this.tweens.add({ targets: this.goldText, scale: { from: 1.25, to: 1 }, duration: 250 });
   }
 
-  private collect() {
-    const n = collectIdle(currentIdleRate());
-    if (n <= 0) return;
+  private async collect() {
+    if (this.busy) return;
+    this.busy = true;
+    const n = await collectTree(currentIdleRate());
+    this.busy = false;
+    if (n <= 0 || !this.scene.isActive()) return;
     sound.collect();
     this.sparkle.explode(40, 300, 250);
     const t = label(this, 300, 200, `+${n} 🪙`, 40, COLORS.goldText, '700').setOrigin(0.5);
