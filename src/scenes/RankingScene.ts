@@ -93,7 +93,7 @@ export class RankingScene extends Phaser.Scene {
     const me = myId();
     rows.forEach((r) => { r.pos = Number(r.pos); r.score = Number(r.score); });
     this.podium(rows.slice(0, 3), me);
-    this.list(rows.slice(3, 12), me, rows.length);
+    this.list(rows.slice(0, 10), me, rows.length);
     this.mine(rows.find((r) => r.user_id === me) ?? null, meY, info.cta);
     cornerSoundToggles(this);
   }
@@ -117,16 +117,16 @@ export class RankingScene extends Phaser.Scene {
     });
   }
 
-  /** Posições 4 a 12: quem pontuou aparece; o resto vira "lugar vago" (a tabela nunca fica sem forma). */
+  /** Top 10: quem pontuou aparece; o resto vira "lugar vago" (a tabela nunca fica sem forma). */
   private list(rows: RankRow[], me: string | null, total: number) {
-    for (let pos = 4; pos <= 12; pos++) {
-      const i = pos - 4;
-      const y = 212 + i * 44;
+    for (let pos = 1; pos <= 10; pos++) {
+      const i = pos - 1;
+      const y = 210 + i * 41;
       const r = rows.find((x) => x.pos === pos);
       const isMe = r?.user_id === me;
-      if (isMe) this.add.rectangle(920, y, 610, 40, COLORS.gold, 0.14).setRounded(12);
-      else if (i % 2 === 0) this.add.rectangle(920, y, 610, 40, 0xffffff, r ? 0.03 : 0.015).setRounded(12);
-      label(this, 650, y, `${pos}º`, 18, r ? COLORS.sub : 'rgba(169,196,181,0.35)', '700').setOrigin(0.5);
+      if (isMe) this.add.rectangle(920, y, 610, 37, COLORS.gold, 0.14).setRounded(12);
+      else if (i % 2 === 0) this.add.rectangle(920, y, 610, 37, 0xffffff, r ? 0.03 : 0.015).setRounded(12);
+      label(this, 650, y, pos <= 3 && r ? ['🥇', '🥈', '🥉'][pos - 1] : `${pos}º`, 18, r ? COLORS.sub : 'rgba(169,196,181,0.35)', '700').setOrigin(0.5);
       if (!r) {
         this.add.circle(712, y, 15, 0xffffff, 0.04).setStrokeStyle(2, 0xffffff, 0.12);
         label(this, 736, y, 'lugar vago', 16, 'rgba(169,196,181,0.35)', '400').setOrigin(0, 0.5);

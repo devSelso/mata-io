@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { buildArt } from '../art/art';
 import { buildArt2, buildPodiumArt } from '../art/art2';
 import { buildSkinArt } from '../art/art3';
-import { buildSkinArt2 } from '../art/art4';
+import { buildSkinArt2, buildSkinArt3 } from '../art/art4';
 import { hasChosen, initAuth, isLoggedIn } from '../game/auth';
 
 export class BootScene extends Phaser.Scene {
@@ -23,6 +23,7 @@ export class BootScene extends Phaser.Scene {
       buildPodiumArt(this);
       buildSkinArt(this);
       buildSkinArt2(this);
+      buildSkinArt3(this);
       // primeira vez no aparelho: pergunta se quer entrar com conta ou jogar como convidado
       this.scene.start(isLoggedIn() || hasChosen() ? 'Menu' : 'Login');
     });

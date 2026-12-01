@@ -83,6 +83,17 @@ export const SKINS: SkinDef[] = [
   // ---------------- Iara
   classic('iara'),
   { id: 'iara_coral', hero: 'iara', name: 'Cauda Coral', desc: 'Cauda rosa e flor amarela', rarity: 'Comum', currency: 'gold', price: 800, tex: 'skin_iara_coral', fx: {} },
+  { id: 'iara_sol', hero: 'iara', name: 'Iara Pôr do Sol', desc: 'Cauda laranja e cabelo ruivo', rarity: 'Comum', currency: 'gold', price: 900, tex: 'skin_iara_sol', fx: {} },
+  {
+    id: 'iara_funda', hero: 'iara', name: 'Iara das Profundezas', desc: 'Pintas que brilham e bolhas no rastro',
+    rarity: 'Épica', currency: 'diamond', price: 150, tex: 'skin_iara_funda',
+    fx: { trailKey: 'bubble', trailTint: [0xffffff, 0x7ff7ff], aura: 0x3fd6ff, hitTint: [0x7ff7ff], deathTint: [0x1a3a8a, 0x3fd6ff] },
+  },
+  {
+    id: 'iara_rainha', hero: 'iara', name: 'Rainha do Rio', desc: 'Cauda de ouro, coroa e brilho dourado',
+    rarity: 'Lendária', currency: 'diamond', price: 220, tex: 'skin_iara_rainha',
+    fx: { trailKey: 'spark', trailTint: [0xffd23f, 0x4fe3cf], aura: 0xffc933, hitTint: [0xffe066], deathTint: [0xffd23f, 0x4fe3cf] },
+  },
   {
     id: 'iara_lua', hero: 'iara', name: 'Iara Lua de Prata', desc: 'Exclusiva do Passe da Mata: brilho de lua cheia',
     rarity: 'Lendária', currency: 'pass', price: 0, tex: 'skin_iara_lua',
@@ -93,6 +104,20 @@ export const SKINS: SkinDef[] = [
   {
     id: 'boitata_verde', hero: 'boitata', name: 'Fogo Verde', desc: 'Chamas verdes', rarity: 'Comum', currency: 'gold', price: 1000,
     tex: 'skin_boitata_verde', fx: { segTint: 0x9dff6a },
+  },
+  {
+    id: 'boitata_roxo', hero: 'boitata', name: 'Fogo Roxo', desc: 'Chamas roxas', rarity: 'Comum', currency: 'gold', price: 1000,
+    tex: 'skin_boitata_roxo', fx: { segTint: 0xc77dff },
+  },
+  {
+    id: 'boitata_brasa', hero: 'boitata', name: 'Boitatá Brasa', desc: 'Brasa viva que solta cinzas por onde passa',
+    rarity: 'Épica', currency: 'diamond', price: 150, tex: 'skin_boitata_brasa',
+    fx: { segTint: 0xff4a2a, trailKey: 'puff', trailTint: [0x6a5a5a, 0x3a3030], aura: 0xff4a2a, hitTint: [0xffb347], deathTint: [0x3a3030, 0xff6b3a] },
+  },
+  {
+    id: 'boitata_arco', hero: 'boitata', name: 'Boitatá Arco-Íris', desc: 'Fogo de todas as cores',
+    rarity: 'Lendária', currency: 'diamond', price: 220, tex: 'skin_boitata_arco',
+    fx: { segTint: 0xffc8f5, trailKey: 'confetti', trailTint: [0xff4d5e, 0xffb347, 0xffe066, 0x4be06a, 0x38c9f2, 0x9d4edd], aura: 0xff7cf2, hitTint: [0xffe066, 0x38c9f2], deathTint: [0xff7cf2, 0x7cf7ff] },
   },
   {
     id: 'boitata_azul', hero: 'boitata', name: 'Boitatá Fogo Azul', desc: 'Exclusiva do Passe da Mata: fogo azul que congela',

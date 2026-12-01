@@ -6,7 +6,6 @@ import { pendingRewards } from '../game/daily';
 import { passPending } from '../game/pass';
 import { HEROES, heroById, type HeroDef } from '../game/heroes';
 import { skinById } from '../game/skins';
-import { displayName } from '../game/auth';
 import { button, COLORS, cornerSoundToggles, forestBackdrop, IS_TOUCH, label, panel } from '../ui/ui';
 import { sound } from '../audio/sound';
 import { needsAccount, openGated } from '../ui/gate';
@@ -69,8 +68,8 @@ export class MenuScene extends Phaser.Scene {
     button(this, row[3], 612, 210, 54, `🛒 Loja${lock}`, () => openGated(this, 'Store'), { color: COLORS.purple, size: 19 });
 
     cornerSoundToggles(this);
-    button(this, 130, 46, 220, 48, `👤 ${displayName()}`, () => this.scene.start('Profile'), { color: COLORS.gray, size: 18 });
-    button(this, 330, 46, 160, 48, `🏆 Ranking${needsAccount() ? ' 🔒' : ''}`, () => openGated(this, 'Ranking'), { color: 0xd4a017, size: 18 });
+    button(this, 54, 46, 64, 52, '👤', () => this.scene.start('Profile'), { color: COLORS.gray, size: 24 });
+    button(this, 180, 46, 160, 48, `🏆 Ranking${needsAccount() ? ' 🔒' : ''}`, () => openGated(this, 'Ranking'), { color: 0xd4a017, size: 18 });
 
     // moedas
     panel(this, W - 330, 46, 190, 50, { radius: 25 });

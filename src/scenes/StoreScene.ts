@@ -22,7 +22,7 @@ export class StoreScene extends Phaser.Scene {
   private tab: 'coins' | 'skins' = 'coins';
   private tabButtons: Button[] = [];
   private portraits: Phaser.GameObjects.Image[] = [];
-  private skinHero = getSave().hero;
+  private skinHero: string | null = null; // null = mostrando as 4 lendas
 
   constructor() {
     super('Store');
@@ -74,7 +74,7 @@ export class StoreScene extends Phaser.Scene {
     const W = this.scale.width;
     this.tabButtons = [
       button(this, W / 2 - 160, 46, 200, 48, '💰 Moedas', () => { this.tab = 'coins'; this.refresh(); }, { color: this.tab === 'coins' ? COLORS.green : COLORS.gray, size: 20 }),
-      button(this, W / 2 + 60, 46, 200, 48, '🎨 Skins', () => { this.tab = 'skins'; this.refresh(); }, { color: this.tab === 'skins' ? COLORS.purple : COLORS.gray, size: 20 }),
+      button(this, W / 2 + 60, 46, 200, 48, '🎨 Skins', () => { this.tab = 'skins'; this.skinHero = null; this.refresh(); }, { color: this.tab === 'skins' ? COLORS.purple : COLORS.gray, size: 20 }),
     ];
     if (this.tab === 'skins') { this.skinsTab(); return; }
 
@@ -97,19 +97,39 @@ export class StoreScene extends Phaser.Scene {
 
   private skinsTab() {
     const W = this.scale.width;
-    // 1º escolhe a lenda, depois aparecem só as skins dela
-    HEROES.forEach((h, i) => {
-      const x = W / 2 + (i - 1.5) * 200;
-      const sel = h.id === this.skinHero;
-      const b = this.add2(this.add.rectangle(x, 116, 186, 54, sel ? COLORS.panelHi : COLORS.panel).setRounded(18)
-        .setStrokeStyle(sel ? 4 : 2, sel ? h.color : COLORS.stroke));
-      this.add2(this.add.image(x - 62, 136, h.tex).setOrigin(0.5, 0.95).setScale(h.anim === 'snake' ? 0.55 : 0.45));
-      this.add2(label(this, x + 14, 116, h.name, 20, sel ? COLORS.text : COLORS.sub, '700').setOrigin(0.5));
-      b.setInteractive({ useHandCursor: true }).on('pointerup', () => { this.skinHero = h.id; sound.select(); this.refresh(); });
-    });
+    const save = getSave();
+
+    // passo 1: só as 4 lendas, grandes
+    if (!this.skinHero) {
+      this.add2(label(this, W / 2, 120, 'Escolha a lenda para ver as skins', 26, COLORS.text, '700').setOrigin(0.5));
+      HEROES.forEach((h, i) => {
+        const x = W / 2 + (i - 1.5) * 290, y = 400;
+        const skins = SKINS.filter((s) => s.hero === h.id && s.currency !== 'free');
+        const owned = skins.filter((s) => save.skins.includes(s.id)).length;
+        const card = this.add2(panel(this, x, y, 260, 400, { radius: 28, stroke: h.color }));
+        this.add2(this.add.circle(x, y - 60, 100, h.color, 0.18).setStrokeStyle(3, h.color, 0.6));
+        const snake = h.anim === 'snake';
+        const img = this.add2(this.add.image(x, snake ? y - 60 : y + 8, h.tex).setOrigin(0.5, snake ? 0.5 : 0.95).setScale(snake ? 2.6 : 2));
+        img.setData('y0', img.y);
+        this.portraits.push(img);
+        this.add2(label(this, x, y + 90, h.name, 32, COLORS.text, '700').setOrigin(0.5));
+        this.add2(label(this, x, y + 128, `${skins.length} skins · ${owned} suas`, 17, COLORS.sub, '500').setOrigin(0.5));
+        this.add2(label(this, x, y + 166, 'Ver skins ›', 18, COLORS.goldText, '700').setOrigin(0.5));
+        card.setInteractive({ useHandCursor: true })
+          .on('pointerover', () => card.setStrokeStyle(4, COLORS.gold))
+          .on('pointerout', () => card.setStrokeStyle(2, h.color))
+          .on('pointerup', () => { this.skinHero = h.id; sound.select(); this.refresh(); });
+      });
+      return;
+    }
+
+    // passo 2: as skins da lenda escolhida
+    const hero = HEROES.find((h) => h.id === this.skinHero)!;
+    this.buttons.push(button(this, 130, 116, 180, 46, '‹ Lendas', () => { this.skinHero = null; this.refresh(); }, { color: COLORS.gray, size: 18 }));
+    this.add2(label(this, W / 2, 116, `Skins de ${hero.name}`, 28, COLORS.text, '700').setOrigin(0.5));
     const list = SKINS.filter((s) => s.hero === this.skinHero && s.currency !== 'free');
     list.forEach((s, i) => this.skinCard(s, 230 + (i % 3) * 410, 290 + Math.floor(i / 3) * 236));
-    this.add2(label(this, W / 2, 166, '🪙 skins simples (cada uma fica mais cara)  ·  💎 skins com efeitos  ·  🎫 exclusivas do Passe', 15, COLORS.sub, '400').setOrigin(0.5));
+    this.add2(label(this, W / 2, 158, '🪙 skins simples (cada uma fica mais cara)  ·  💎 skins com efeitos  ·  🎫 exclusivas do Passe', 15, COLORS.sub, '400').setOrigin(0.5));
   }
 
   private skinCard(s: SkinDef, x: number, y: number) {
@@ -140,7 +160,7 @@ export class StoreScene extends Phaser.Scene {
     const tx = x - 30;
     this.add2(this.add.rectangle(tx + 50, y - 78, 100, 26, rc).setRounded(13));
     this.add2(label(this, tx + 50, y - 78, s.rarity.toUpperCase(), 13, '#ffffff', '700').setOrigin(0.5));
-    this.add2(label(this, tx, y - 42, s.name, 21, COLORS.text, '700').setOrigin(0, 0.5).setWordWrapWidth(200));
+    this.add2(label(this, tx, y - 42, s.name, s.name.length > 16 ? 17 : 21, COLORS.text, '700').setOrigin(0, 0.5).setWordWrapWidth(200));
     this.add2(label(this, tx, y - 4, s.desc, 14, COLORS.sub, '400').setOrigin(0, 0.5).setWordWrapWidth(200));
 
     let text: string;

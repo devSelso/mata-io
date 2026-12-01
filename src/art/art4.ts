@@ -111,3 +111,47 @@ export function buildSkinArt2(scene: Phaser.Scene) {
     glow: 'rgba(90,170,255,0.6)', crest: ['#ffffff', '#3a8aff'], head: ['#bdf3ff', '#1e6bff'], snout: ['#9fdcff', '#1a4fc0'], eye: '#ffffff',
   }));
 }
+
+/** Mais skins da Iara e da Boitatá. */
+export function buildSkinArt3(scene: Phaser.Scene) {
+  // ---------------- Iara
+  tex(scene, 'skin_iara_sol', 84, 100, (c) => drawIara(c, {
+    glow: 'rgba(255,170,90,0.25)', hair: ['#a0452a', '#4a160c'], tail: ['#ffb36b', '#d2456b'], fin: ['#ffe0a8', '#e05a7a'],
+    flower: '#fff2a8', eye: '#c2407f',
+  }));
+  tex(scene, 'skin_iara_funda', 84, 100, (c) => drawIara(c, {
+    glow: 'rgba(60,200,255,0.45)', hair: ['#1a2a4a', '#060c1a'], tail: ['#2a4a9a', '#0a1440'], fin: ['#5fe8ff', '#1a3a8a'],
+    flower: '#5fe8ff', eye: '#5fe8ff',
+    extra: (cc) => {
+      // pintas que brilham, como bichos do fundo do rio
+      for (const [x, y] of [[38, 66], [46, 72], [41, 80], [50, 84], [66, 84]]) glowDot(cc, x, y, 1.8, '#7ff7ff');
+    },
+  }));
+  tex(scene, 'skin_iara_rainha', 84, 100, (c) => drawIara(c, {
+    glow: 'rgba(255,210,63,0.45)', hair: ['#3a2050', '#140a1e'], tail: ['#fff2a8', '#c48a00'], fin: ['#ffffff', '#d4a017'],
+    flower: '#ffd23f', eye: '#1aa5b0',
+    extra: (cc) => {
+      // coroa de ouro
+      shape(cc, () => {
+        cc.moveTo(33, 19); cc.lineTo(35, 9); cc.lineTo(39, 15); cc.lineTo(43, 6); cc.lineTo(47, 15); cc.lineTo(51, 9); cc.lineTo(53, 19); cc.closePath();
+      }, lin(cc, 0, 6, 0, 19, '#fff2a8', '#d4a017'), 2);
+      glowDot(cc, 43, 13, 1.6, '#4fe3cf');
+    },
+  }));
+
+  // ---------------- Boitatá
+  tex(scene, 'skin_boitata_roxo', 64, 52, (c) => drawBoitata(c, {
+    glow: 'rgba(200,120,255,0.45)', crest: ['#f0c8ff', '#9d4edd'], head: ['#e0aaff', '#7b2cbf'], snout: ['#c77dff', '#5a189a'], eye: '#3c096c',
+  }));
+  tex(scene, 'skin_boitata_brasa', 64, 52, (c) => drawBoitata(c, {
+    glow: 'rgba(255,70,30,0.55)', crest: ['#ffcf4a', '#b3120a'], head: ['#ff6b3a', '#5a0a04'], snout: ['#e0401a', '#3a0602'], eye: '#ffe14a',
+  }));
+  tex(scene, 'skin_boitata_arco', 64, 52, (c) => {
+    drawBoitata(c, {
+      glow: 'rgba(255,124,242,0.5)', crest: ['#ffffff', '#7cf7ff'], head: ['#fff6fb', '#ff7cf2'], snout: ['#ffd1f5', '#c74ae0'], eye: '#3a0a5a',
+    });
+    // listras de arco-íris na crista
+    const cols = ['#ff4d5e', '#ffb347', '#ffe066', '#4be06a', '#38c9f2', '#9d4edd'];
+    cols.forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.arc(14 + i * 5, 18 - (i % 2) * 4, 2.2, 0, TAU); c.fill(); });
+  });
+}
