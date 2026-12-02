@@ -77,7 +77,30 @@ Avisa quando o jogo quebra no aparelho de algum jogador.
 O jogo manda só o erro e o id aleatório da conta, nunca e-mail ou senha.
 Sem o DSN, o código do Sentry nem é baixado pelos jogadores.
 
-## 6. Limpeza antes do lançamento
+## 6. Publicar o site (Cloudflare Pages)
+
+O código fica no GitHub (`devSelso/mata-io`); a cada `git push` o Cloudflare publica sozinho.
+
+1. No [Cloudflare](https://dash.cloudflare.com): **Workers & Pages > Create > Pages > Connect to Git**,
+   escolha o repositório `mata-io`.
+2. Configuração do build:
+   - Framework preset: **Vite** (ou nenhum)
+   - Build command: `npm run build`
+   - Build output directory: `dist`
+3. Em **Environment variables** (Production), adicione as mesmas do `.env`:
+   `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` e, se já tiver, `VITE_TURNSTILE_SITE_KEY` e `VITE_SENTRY_DSN`.
+   Também `NODE_VERSION` = `24`.
+4. **Save and Deploy**. O site sai num endereço `https://mata-io.pages.dev` (ou parecido).
+5. Volte ao item 3 deste guia e coloque esse endereço em **Site URL** e **Redirect URLs** do Supabase.
+   No Turnstile (item 4), adicione o mesmo endereço em Hostnames.
+6. Domínio próprio (opcional): **Custom domains** no projeto do Pages.
+
+Os cabeçalhos de segurança (bloqueio de scripts de fora, cache longo dos arquivos do jogo)
+estão em `public/_headers`. Se um dia usar a Vercel, o `vercel.json` faz o mesmo.
+Se adicionar um serviço novo (anúncios, analytics), o endereço dele precisa entrar no
+`Content-Security-Policy` desses dois arquivos, senão o navegador bloqueia.
+
+## 7. Limpeza antes do lançamento
 
 - Apague as contas de teste (`teste_saci`, `teste_iara`, `teste_curupira`) em **Authentication > Users**.
 - Confira que o `.env` não foi para o GitHub (ele está no `.gitignore`).
