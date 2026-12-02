@@ -77,26 +77,25 @@ Avisa quando o jogo quebra no aparelho de algum jogador.
 O jogo manda só o erro e o id aleatório da conta, nunca e-mail ou senha.
 Sem o DSN, o código do Sentry nem é baixado pelos jogadores.
 
-## 6. Publicar o site (Cloudflare Pages)
+## 6. Publicar o site (Vercel)
 
-O código fica no GitHub (`devSelso/mata-io`); a cada `git push` o Cloudflare publica sozinho.
+O código fica no GitHub (`devSelso/mata-io`); a cada `git push` na `main` a Vercel publica sozinha.
 
-1. No [Cloudflare](https://dash.cloudflare.com): **Workers & Pages > Create > Pages > Connect to Git**,
-   escolha o repositório `mata-io`.
-2. Configuração do build:
-   - Framework preset: **Vite** (ou nenhum)
-   - Build command: `npm run build`
-   - Build output directory: `dist`
-3. Em **Environment variables** (Production), adicione as mesmas do `.env`:
+1. Em [vercel.com/new](https://vercel.com/new), entre com o GitHub e importe o repositório `mata-io`.
+2. Configuração do build (a Vercel costuma detectar sozinha):
+   - Framework Preset: **Vite**
+   - Build Command: `npm run build`
+   - Output Directory: `dist`
+3. Em **Environment Variables**, adicione as mesmas do `.env`:
    `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` e, se já tiver, `VITE_TURNSTILE_SITE_KEY` e `VITE_SENTRY_DSN`.
-   Também `NODE_VERSION` = `24`.
-4. **Save and Deploy**. O site sai num endereço `https://mata-io.pages.dev` (ou parecido).
+   Elas entram no jogo na hora do build: se mudar alguma depois, faça **Redeploy**.
+4. **Deploy**. O site sai num endereço `https://mata-io.vercel.app` (ou parecido).
 5. Volte ao item 3 deste guia e coloque esse endereço em **Site URL** e **Redirect URLs** do Supabase.
    No Turnstile (item 4), adicione o mesmo endereço em Hostnames.
-6. Domínio próprio (opcional): **Custom domains** no projeto do Pages.
+6. Domínio próprio (opcional): **Settings > Domains** no projeto da Vercel.
 
 Os cabeçalhos de segurança (bloqueio de scripts de fora, cache longo dos arquivos do jogo)
-estão em `public/_headers`. Se um dia usar a Vercel, o `vercel.json` faz o mesmo.
+estão em `vercel.json` (e em `public/_headers`, caso um dia use o Cloudflare Pages).
 Se adicionar um serviço novo (anúncios, analytics), o endereço dele precisa entrar no
 `Content-Security-Policy` desses dois arquivos, senão o navegador bloqueia.
 
